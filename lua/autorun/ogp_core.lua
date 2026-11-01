@@ -10,6 +10,8 @@ local FILES = {
     "sh_log.lua",
     "sh_addon.lua",
     "sh_keys.lua",
+    "sv_keys.lua",
+    "cl_keys.lua",
 }
 
 for _, name in ipairs(FILES) do
