@@ -8,6 +8,7 @@ local FOLDER = "ogp_core/"
 -- Order matters. sh_ = both realms, sv_ = server only, cl_ = client only.
 local FILES = {
     "sh_log.lua",
+    "sh_addon.lua",
 }
 
 for _, name in ipairs(FILES) do
