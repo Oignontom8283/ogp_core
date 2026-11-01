@@ -170,6 +170,14 @@ function Player:GetArmor() return entityOf(self):Armor() end
 function Player:GetPosition() return entityOf(self):GetPos() end
 function Player:IsFrozen() return entityOf(self):IsFrozen() end
 
+-- Where the player is looking: the point their eyes hit. With `lift`, that many units above it, which is
+-- handy to put something down without burying it in the floor.
+function Player:GetAimPosition(lift)
+    local hit = entityOf(self):GetEyeTrace().HitPos
+    if lift then return hit + Vector(0, 0, lift) end
+    return hit
+end
+
 function Player:SetHealth(health)
     entityOf(self):SetHealth(math.max(1, math.floor(number(health, "health"))))
 end
