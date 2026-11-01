@@ -116,33 +116,121 @@ local function loadData(id)
     return dataCache[id]
 end
 
+local function saveData(id)
+    return OGP.Files.WriteJSON(dataFile(id), { format = DATA_FORMAT, data = loadData(id) })
+end
+
+-- A change made with Player:SetData is written to the file on the next tick, once for any number of changes.
+local dirty, flushScheduled = {}, false
+
+local function flush()
+    flushScheduled = false
+    for id in pairs(dirty) do
+        dirty[id] = nil
+        saveData(id)
+    end
+end
+
+local function markDirty(id)
+    dirty[id] = true
+    if not flushScheduled then
+        flushScheduled = true
+        timer.Simple(0, flush)
+    end
+end
+
 local function checkDataKey(key)
     if type(key) ~= "string" or not string.match(key, DATA_KEY_PATTERN) then
         error("player data keys look like '<addon>.<name>', got '" .. tostring(key) .. "'", 3)
     end
 end
 
--- Stored data survives the player leaving and the server restarting. Keys are "<addon>.<name>"; values
--- are strings, numbers, booleans or tables. Reading and writing are asynchronous so that a database
--- can replace the files later: the callback receives (ok, value) on the next tick.
-function PlayerRecord:GetData(key, callback)
+local function checkDataValue(value)
+    local kind = type(value)
+    if value ~= nil and kind ~= "string" and kind ~= "number" and kind ~= "boolean" and kind ~= "table" then
+        error("player data must be a string, number, boolean or table, got " .. kind, 3)
+    end
+end
+
+-- Saved data of anyone, connected or not, read and written asynchronously: the callback receives
+-- (ok, value) on the next tick. For a connected player, GetData and SetData below are simpler.
+function PlayerRecord:ReadData(key, callback)
     checkDataKey(key)
     local id = self.id
     timer.Simple(0, function() callback(true, loadData(id)[key]) end)
 end
 
-function PlayerRecord:SetData(key, value, callback)
+function PlayerRecord:WriteData(key, value, callback)
     checkDataKey(key)
-    local kind = type(value)
-    if value ~= nil and kind ~= "string" and kind ~= "number" and kind ~= "boolean" and kind ~= "table" then
-        error("player data must be a string, number, boolean or table, got " .. kind, 2)
-    end
+    checkDataValue(value)
     local id = self.id
     timer.Simple(0, function()
-        local data = loadData(id)
-        data[key] = value
-        local ok = OGP.Files.WriteJSON(dataFile(id), { format = DATA_FORMAT, data = data })
+        loadData(id)[key] = value
+        dirty[id] = nil
+        local ok = saveData(id)
         if callback then callback(ok, ok and nil or "could not write the player file") end
+    end)
+end
+
+-- Saved data of a connected player, read and written at once; the file follows on the next tick. Keys are
+-- "<addon>.<name>"; values are strings, numbers, booleans or tables (call SetData again after changing a table).
+-- Most addons declare their saved variables with Players.RegisterData instead.
+function Player:GetData(key, default)
+    checkDataKey(key)
+    local value = loadData(self.id)[key]
+    if value == nil then return default end
+    return value
+end
+
+function Player:SetData(key, value)
+    checkDataKey(key)
+    checkDataValue(value)
+    loadData(self.id)[key] = value
+    markDirty(self.id)
+end
+
+local FIELD_PATTERN = "^[a-z][a-z0-9_]*$"
+
+-- Declares variables saved per player, with their default values:
+--   OGP.Players.RegisterData("shop", { coins = 0, vip = false })
+--   player.shop.coins = player.shop.coins + 10     -- read and write like any variable; saved by itself
+-- A value must keep the type of its default (number, string or boolean). Reading or writing a field that was
+-- not declared raises an error, which catches typos.
+function Players.RegisterData(name, defaults)
+    if type(name) ~= "string" or not string.match(name, FIELD_PATTERN) then
+        error("OGP.Players.RegisterData: invalid name '" .. tostring(name) .. "'", 2)
+    end
+    if type(defaults) ~= "table" or next(defaults) == nil then
+        error("OGP.Players.RegisterData('" .. name .. "'): give a table of fields with their default values", 2)
+    end
+    local fields = {}
+    for field, default in pairs(defaults) do
+        local kind = type(default)
+        if type(field) ~= "string" or not string.match(field, FIELD_PATTERN) then
+            error("OGP.Players.RegisterData('" .. name .. "'): invalid field name '" .. tostring(field) .. "'", 2)
+        end
+        if kind ~= "number" and kind ~= "string" and kind ~= "boolean" then
+            error("OGP.Players.RegisterData('" .. name .. "'): the default of '" .. field .. "' must be a number, string or boolean", 2)
+        end
+        fields[field] = default
+    end
+
+    Objects.RegisterFacet(Player, name, function(player)
+        return setmetatable({}, {
+            __index = function(_, field)
+                local default = fields[field]
+                if default == nil then error("'" .. name .. "' has no saved field '" .. tostring(field) .. "'", 2) end
+                return player:GetData(name .. "." .. field, default)
+            end,
+            __newindex = function(_, field, value)
+                local default = fields[field]
+                if default == nil then error("'" .. name .. "' has no saved field '" .. tostring(field) .. "'", 2) end
+                if type(value) ~= type(default) then
+                    error("'" .. name .. "." .. field .. "' must be a " .. type(default) .. ", got " .. type(value), 2)
+                end
+                player:SetData(name .. "." .. field, value)
+            end,
+        })
     end)
 end
 
@@ -231,6 +319,10 @@ hook.Add("PlayerDisconnected", "OGP.Players", function(ply)
     local online = Players._online[id]
     if online and rawget(online, "_entity") == ply then
         Players._online[id] = nil
+        if dirty[id] then
+            dirty[id] = nil
+            saveData(id)
+        end
         dataCache[id] = nil
     end
 end)
@@ -372,11 +464,11 @@ OGP.Commands.Register("ogp_player", {
 
                 local record = Players.GetRecord(id)
                 if value == nil then
-                    record:GetData(key, function(_, stored) ctx.Reply("%s = %s", key, tostring(stored)) end)
+                    record:ReadData(key, function(_, stored) ctx.Reply("%s = %s", key, tostring(stored)) end)
                     return
                 end
                 if value == "true" or value == "false" then value = value == "true" else value = tonumber(value) or value end
-                record:SetData(key, value, function(ok, err) ctx.Reply(ok and "Saved." or ("Failed: " .. tostring(err))) end)
+                record:WriteData(key, value, function(ok, err) ctx.Reply(ok and "Saved." or ("Failed: " .. tostring(err))) end)
             end,
         },
     },

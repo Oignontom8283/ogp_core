@@ -223,6 +223,7 @@ local function newRealm(world, isServer, name)
     end
     env.KEY_F1, env.KEY_F2 = 92, 93
     for i = 0, 9 do env["KEY_PAD_" .. i] = 37 + i end
+    env.KEY_PAD_PLUS, env.KEY_PAD_DECIMAL = 50, 52
     env.chat = { AddText = function(...)
         local parts = {}
         for _, v in ipairs({ ... }) do
