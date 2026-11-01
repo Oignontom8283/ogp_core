@@ -197,44 +197,69 @@ end
 
 hook.Add("InitPostEntity", "OGP.Keys.Load", ensureLoaded)
 
--- Console commands: usable as soon as a key exists, before any menu is built on top ----------
+-- Console: usable as soon as a key exists, before any menu is built on top -----------------------
 
-concommand.Add("ogp_keys", function()
-    ensureLoaded()
-    local list = Keys.List()
-    if #list == 0 then OGP.Log.Info("no keys registered") return end
-    for _, key in ipairs(list) do
-        OGP.Log.Info("%-34s %-8s %s", key.id, Keys.GetBindingName(key.id), key.name)
-    end
-    for code, ids in pairs(Keys.GetConflicts()) do
-        OGP.Log.Warn("conflict on %s: %s", string.upper(input.GetKeyName(code) or code), table.concat(ids, ", "))
-    end
-end)
+local function keyLabel(code)
+    return string.upper(input.GetKeyName(code) or tostring(code))
+end
 
-concommand.Add("ogp_bind", function(_, _, args)
-    local id, keyName = args[1], args[2]
-    if not id or not keyName then OGP.Log.Info("usage: ogp_bind <id> <key> [force]") return end
+OGP.Commands.Register("ogp_keys", {
+    help = "List and change key bindings",
+    subcommands = {
+        list = {
+            help = "List every key action, its button and any conflict",
+            run = function(ctx)
+                ensureLoaded()
+                local list = Keys.List()
+                if #list == 0 then ctx.Reply("No keys registered.") return end
+                for _, key in ipairs(list) do
+                    ctx.Reply("%-34s %-8s %s", key.id, Keys.GetBindingName(key.id), key.name)
+                end
+                for code, ids in pairs(Keys.GetConflicts()) do
+                    ctx.Reply("Conflict on %s: %s", keyLabel(code), table.concat(ids, ", "))
+                end
+            end,
+        },
+        bind = {
+            help = "Assign a key to an action",
+            usage = "<id> <key> [force]",
+            run = function(ctx, args)
+                local id, keyName = args[1], args[2]
+                if not id or not keyName then ctx.Reply("Usage: ogp_keys bind <id> <key> [force]") return end
 
-    local code = input.GetKeyCode(keyName)
-    if code == 0 then OGP.Log.Error("unknown key '%s' (use ogp_unbind to remove a binding)", keyName) return end
+                local code = input.GetKeyCode(keyName)
+                if code == 0 then ctx.Reply("Unknown key '%s' (use 'ogp_keys unbind' to remove a binding).", keyName) return end
 
-    local ok, others, err = Keys.Rebind(id, code, args[3] == "force")
-    if ok then
-        OGP.Log.Info("%s is now %s", id, Keys.GetBindingName(id))
-    elseif err then
-        OGP.Log.Error(err)
-    else
-        OGP.Log.Warn("%s is already used by: %s (add 'force' to share it)", string.upper(keyName), table.concat(others, ", "))
-    end
-end)
-
-concommand.Add("ogp_unbind", function(_, _, args)
-    if not args[1] then OGP.Log.Info("usage: ogp_unbind <id>") return end
-    local ok, _, err = Keys.Unbind(args[1])
-    if not ok then OGP.Log.Error(err or "failed") end
-end)
-
-concommand.Add("ogp_bind_reset", function(_, _, args)
-    if not args[1] then OGP.Log.Info("usage: ogp_bind_reset <id>") return end
-    if not Keys.Reset(args[1]) then OGP.Log.Error("unknown key '%s'", args[1]) end
-end)
+                local ok, others, err = Keys.Rebind(id, code, args[3] == "force")
+                if ok then
+                    ctx.Reply("%s is now %s.", id, Keys.GetBindingName(id))
+                elseif err then
+                    ctx.Reply("%s.", err)
+                else
+                    ctx.Reply("%s is already used by: %s (add 'force' to share it).", keyLabel(code), table.concat(others, ", "))
+                end
+            end,
+        },
+        unbind = {
+            help = "Remove the key from an action",
+            usage = "<id>",
+            run = function(ctx, args)
+                if not args[1] then ctx.Reply("Usage: ogp_keys unbind <id>") return end
+                local ok, _, err = Keys.Unbind(args[1])
+                ctx.Reply(ok and "%s is now unbound." or "%s.", ok and args[1] or (err or "failed"))
+            end,
+        },
+        reset = {
+            help = "Go back to the default key of an action",
+            usage = "<id>",
+            run = function(ctx, args)
+                if not args[1] then ctx.Reply("Usage: ogp_keys reset <id>") return end
+                if Keys.Reset(args[1]) then
+                    ctx.Reply("%s is back to %s.", args[1], Keys.GetBindingName(args[1]))
+                else
+                    ctx.Reply("Unknown key '%s'.", args[1])
+                end
+            end,
+        },
+    },
+})

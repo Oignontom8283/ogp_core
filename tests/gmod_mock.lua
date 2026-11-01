@@ -108,6 +108,9 @@ local function newPlayer(name)
     function p:IsValid() return self.valid end
     function p:IsTyping() return self.typing end
     function p:Nick() return self.name end
+    function p:PrintMessage(_, msg)
+        if self.realm then table.insert(self.realm.output, (msg:gsub("\n$", ""))) end
+    end
     function p:IsAdmin() return self.admin == true or self.superadmin == true end
     function p:IsSuperAdmin() return self.superadmin == true end
     return p
@@ -116,7 +119,7 @@ end
 local function newRealm(world, isServer, name)
     local r = {
         world = world, name = name, isServer = isServer,
-        hooks = {}, netStrings = {}, receivers = {}, commands = {},
+        hooks = {}, netStrings = {}, receivers = {}, commands = {}, autocomplete = {},
         files = {}, dirs = {}, output = {}, sentToClient = {},
         state = { firstTime = true, gameUI = false, console = false, keyboardFocus = nil },
         ip = "127.0.0.1:27015",
@@ -128,6 +131,7 @@ local function newRealm(world, isServer, name)
     env.CLIENT = not isServer
     env.BUTTON_CODE_LAST = 159
     env.KEY_NONE = 0
+    env.HUD_PRINTCONSOLE, env.HUD_PRINTTALK = 2, 3
     for key, code in pairs(KEY_NAMES) do
         if #key == 1 and key:match("%a") then env["KEY_" .. key:upper()] = code end
     end
@@ -212,7 +216,10 @@ local function newRealm(world, isServer, name)
         end,
     }
     env.concommand = {
-        Add = function(cmd, fn) r.commands[cmd] = fn end,
+        Add = function(cmd, fn, complete)
+            r.commands[cmd] = fn
+            r.autocomplete[cmd] = complete
+        end,
     }
 
     -- Network: writes are recorded, delivery happens in world:Flush().
@@ -263,6 +270,10 @@ local function newRealm(world, isServer, name)
         self:Run("InitPostEntity")
         world:Flush()
     end
+    -- Runs a command as the server console would.
+    function r:Command(cmd, ...)
+        self.commands[cmd](nil, cmd, { ... })
+    end
     function r:Text() return table.concat(self.output, "\n") end
     function r:ClearOutput() self.output = {} end
 
@@ -293,8 +304,14 @@ function Mock.NewWorld(root)
             self.env.hook.Run("PlayerButtonUp", self.localPlayer, code)
             world:Flush()
         end
+        -- A command the client does not know is sent to the server, as the engine does.
         function client:Command(cmd, ...)
-            self.commands[cmd](self.localPlayer, cmd, { ... })
+            if self.commands[cmd] then
+                self.commands[cmd](self.localPlayer, cmd, { ... })
+            else
+                local fn = assert(world.server.commands[cmd], "unknown console command " .. cmd)
+                fn(self.localPlayer, cmd, { ... })
+            end
         end
         return client
     end
