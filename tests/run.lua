@@ -13,6 +13,7 @@ local suites = {
     "log/test_log",
     "net/test_net",
     "files/test_files",
+    "objects/test_objects",
     "addon/test_addon",
     "commands/test_commands",
     "keys/test_registry",

@@ -17,6 +17,7 @@ local MODULES = {
     "log",
     "net",
     "files",
+    "objects",
     "addon",
     "commands",
     "keys",
