@@ -2,4 +2,5 @@
 return {
     "sh_toml.lua",
     "sh_fields.lua",
+    "sv_config.lua",
 }
