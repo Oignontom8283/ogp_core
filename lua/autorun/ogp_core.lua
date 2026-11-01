@@ -23,6 +23,8 @@ local FILES = {
     "sv_keys.lua",
     "cl_keys.lua",
     "sv_players.lua",
+    "sv_entities.lua",
+    "sv_world.lua",
 }
 
 for _, name in ipairs(FILES) do
