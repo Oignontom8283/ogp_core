@@ -47,11 +47,6 @@ net.Receive("ogp_keys_sync", function()
     end
 end)
 
-hook.Add("InitPostEntity", "OGP.Keys", function()
-    net.Start("ogp_keys_ready")
-    net.SendToServer()
-end)
-
 -- Keys must not fire while the player is typing or a menu has the keyboard.
 local function canListen()
     if gui.IsGameUIVisible() or gui.IsConsoleVisible() then return false end

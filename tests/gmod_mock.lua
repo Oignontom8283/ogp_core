@@ -108,6 +108,8 @@ local function newPlayer(name)
     function p:IsValid() return self.valid end
     function p:IsTyping() return self.typing end
     function p:Nick() return self.name end
+    function p:IsAdmin() return self.admin == true or self.superadmin == true end
+    function p:IsSuperAdmin() return self.superadmin == true end
     return p
 end
 
