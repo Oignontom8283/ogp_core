@@ -1,0 +1,26 @@
+-- OGP Core bootstrap: loads the core files in the right realm.
+
+OGP = OGP or {}
+OGP.Version = "0.1.0"
+
+local FOLDER = "ogp_core/"
+
+-- Order matters. sh_ = both realms, sv_ = server only, cl_ = client only.
+local FILES = {
+    "sh_log.lua",
+}
+
+for _, name in ipairs(FILES) do
+    local path = FOLDER .. name
+    local prefix = string.sub(name, 1, 3)
+
+    if prefix == "sv_" then
+        if SERVER then include(path) end
+    elseif prefix == "cl_" then
+        if SERVER then AddCSLuaFile(path) end
+        if CLIENT then include(path) end
+    else
+        if SERVER then AddCSLuaFile(path) end
+        include(path)
+    end
+end
