@@ -14,7 +14,6 @@ local suites = {
     "net/test_net",
     "files/test_files",
     "addon/test_addon",
-    "permissions/test_permissions",
     "commands/test_commands",
     "keys/test_registry",
     "keys/test_network",

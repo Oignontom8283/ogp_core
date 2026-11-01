@@ -52,7 +52,7 @@ OGP.Commands.Register("ogp_prop", {
     help = "Spawn and manage props",
     subcommands = {
         spawn = {
-            help = "Create a prop", usage = "<model> [freeze] [x y z]", perm = "ogp.entity.spawn",
+            help = "Create a prop", usage = "<model> [freeze] [x y z]",
             run = function(ctx, args)
                 if not args[1] then ctx.Reply("Usage: ogp_prop spawn <model> [freeze] [x y z]") return end
                 local freeze = args[2] == "freeze"
@@ -63,25 +63,25 @@ OGP.Commands.Register("ogp_prop", {
             end,
         },
         list = {
-            help = "List props", perm = "ogp.entity.list",
+            help = "List props",
             run = function(ctx) C.listInto(ctx, Props.Find()) end,
         },
         freeze = {
-            help = "Freeze a prop", usage = "<index>", perm = "ogp.entity.spawn",
+            help = "Freeze a prop", usage = "<index>",
             run = function(ctx, args)
                 local ent = C.entityArg(ctx, args)
                 if ent then ctx.Reply(Props.Freeze(ent, true) and "Frozen." or "That is not a prop.") end
             end,
         },
         unfreeze = {
-            help = "Let a prop move again", usage = "<index>", perm = "ogp.entity.spawn",
+            help = "Let a prop move again", usage = "<index>",
             run = function(ctx, args)
                 local ent = C.entityArg(ctx, args)
                 if ent then ctx.Reply(Props.Freeze(ent, false) and "Unfrozen." or "That is not a prop.") end
             end,
         },
         remove = {
-            help = "Remove a prop", usage = "<index>", perm = "ogp.entity.remove",
+            help = "Remove a prop", usage = "<index>",
             run = function(ctx, args)
                 local ent = C.entityArg(ctx, args)
                 if not ent then return end
@@ -91,7 +91,7 @@ OGP.Commands.Register("ogp_prop", {
             end,
         },
         clear = {
-            help = "Remove every prop created through OGP", perm = "ogp.entity.remove",
+            help = "Remove every prop created through OGP",
             run = function(ctx) ctx.Reply("Removed %d props.", Props.Clear({ spawned = true })) end,
         },
     },

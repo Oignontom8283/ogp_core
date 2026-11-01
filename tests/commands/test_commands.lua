@@ -11,7 +11,7 @@ return function(T, Mock, root)
             help = "Manage things",
             subcommands = {
                 list = { help = "List things", run = function(ctx) ctx.Reply("things: a, b") end },
-                add = { help = "Add a thing", usage = "<name>", perm = "test.add", run = function(ctx, args) ctx.Reply("added %s", args[1]) end },
+                add = { help = "Add a thing", usage = "<name>", run = function(ctx, args) ctx.Reply("added %s", args[1]) end },
             },
         }
         for k, v in pairs(extra or {}) do def[k] = v end
@@ -42,20 +42,7 @@ return function(T, Mock, root)
         T.falsy(string.find(server:Text(), "things: a, b", 1, true))
     end)
 
-    T.test("a subcommand with a permission is refused to players without it", function()
-        local world, server, Commands = setup()
-        thing(Commands)
-        local alice = world:NewClient("alice")
-        alice:Boot()
-        alice:Command("ogp_thing", "add", "widget")
-        T.contains(alice:Text(), "You do not have permission to do that (test.add)")
-        T.falsy(string.find(alice:Text(), "added widget", 1, true))
-        server.env.OGP.Permissions.Grant(alice.localPlayer:SteamID64(), "test.add")
-        alice:Command("ogp_thing", "add", "widget")
-        T.contains(alice:Text(), "added widget")
-    end)
-
-    T.test("help lists the subcommands and permissions", function()
+    T.test("help lists the subcommands", function()
         local _, server, Commands = setup()
         thing(Commands)
         server:Command("ogp_thing", "help")
@@ -63,7 +50,6 @@ return function(T, Mock, root)
         T.contains(text, "ogp_thing - Manage things")
         T.contains(text, "Usage: ogp_thing <subcommand> [arguments]")
         T.contains(text, "add <name>")
-        T.contains(text, "[test.add]")
         T.contains(text, "List things")
     end)
 
@@ -81,12 +67,11 @@ return function(T, Mock, root)
         T.contains(server:Text(), "Unknown subcommand 'nope'. Try: ogp_thing help")
     end)
 
-    T.test("a simple command shows usage and requirement in its help", function()
+    T.test("a simple command shows its usage in its help", function()
         local _, server, Commands = setup()
-        Commands.Register("ogp_ping", { help = "Reply pong", usage = "[text]", perm = "test.ping", run = function(ctx) ctx.Reply("pong") end })
+        Commands.Register("ogp_ping", { help = "Reply pong", usage = "[text]", run = function(ctx) ctx.Reply("pong") end })
         server:Command("ogp_ping", "help")
         T.contains(server:Text(), "Usage: ogp_ping [text]")
-        T.contains(server:Text(), "Requires: test.ping")
         server:ClearOutput()
         server:Command("ogp_ping")
         T.contains(server:Text(), "pong")
@@ -162,5 +147,10 @@ return function(T, Mock, root)
         T.eq(table.concat(complete("ogp_thing", " a"), ","), "ogp_thing add")
         T.eq(table.concat(complete("ogp_thing", ""), ","), "ogp_thing add,ogp_thing help,ogp_thing list")
         T.eq(#complete("ogp_thing", " add x"), 0)
+    end)
+
+    T.test("the server warns at startup that there are no permissions yet", function()
+        local _, server = setup()
+        T.contains(server:Text(), "OGP has no permission system yet")
     end)
 end

@@ -29,17 +29,17 @@ Commands.NewContext = newContext
 -- Help text ------------------------------------------------------------------------------------
 
 local function describe(def)
-    local info = { name = def.name, help = def.help, usage = def.usage or "", perm = def.perm or "", subs = {} }
+    local info = { name = def.name, help = def.help, usage = def.usage or "", subs = {} }
     if def.subcommands then
         for name, sub in pairs(def.subcommands) do
-            info.subs[#info.subs + 1] = { name = name, help = sub.help, usage = sub.usage or "", perm = sub.perm or "" }
+            info.subs[#info.subs + 1] = { name = name, help = sub.help, usage = sub.usage or "" }
         end
         table.sort(info.subs, function(a, b) return a.name < b.name end)
     end
     return info
 end
 
--- A description of a command: { name, help, usage, perm, subs = { {name, help, usage, perm}... } }.
+-- A description of a command: { name, help, usage, subs = { {name, help, usage}... } }.
 function Commands.Describe(name)
     local def = Commands._defs[name]
     if def then return describe(def), false end
@@ -76,12 +76,10 @@ function Commands.HelpLines(name)
         for _, sub in ipairs(info.subs) do
             local usage = sub.name .. (sub.usage ~= "" and (" " .. sub.usage) or "")
             lines[#lines + 1] = string.format("  %-" .. PAD .. "s %s", usage, sub.help)
-            if sub.perm ~= "" then lines[#lines] = lines[#lines] .. "  [" .. sub.perm .. "]" end
         end
         lines[#lines + 1] = "  " .. string.format("%-" .. PAD .. "s %s", "help", "Show this help")
     else
         lines[#lines + 1] = "Usage: " .. info.name .. (info.usage ~= "" and (" " .. info.usage) or "")
-        if info.perm ~= "" then lines[#lines + 1] = "Requires: " .. info.perm end
     end
     return lines
 end
@@ -101,10 +99,6 @@ end
 -- Dispatch -------------------------------------------------------------------------------------
 
 local function run(target, ctx, args, commandName)
-    if target.perm and not OGP.Permissions.Has(ctx.ply, target.perm) then
-        ctx.Reply("You do not have permission to do that (%s).", target.perm)
-        return
-    end
     local ok, err = pcall(target.run, ctx, args)
     if not ok then
         ctx.Reply("Error: %s", tostring(err))
@@ -156,11 +150,11 @@ end
 --   OGP.Commands.Register("ogp_thing", {
 --       help = "Manage things",
 --       subcommands = {
---           list = { help = "List things", usage = "[filter]", perm = "my_addon.list",
+--           list = { help = "List things", usage = "[filter]",
 --                    run = function(ctx, args) ctx.Reply("...") end },
 --       },
 --   })
--- or, for a command without subcommands: { help, usage, perm, run = function(ctx, args) end }.
+-- or, for a command without subcommands: { help, usage, run = function(ctx, args) end }.
 -- `<command> help` and `ogp_help <command>` are provided automatically. `ctx.ply` is the player who
 -- ran the command, or nil for the server console; ctx.Reply prints to whoever ran it.
 -- A command registered on the server also works from a player's console and appears in their
@@ -179,7 +173,7 @@ function Commands.Register(name, def)
         error("OGP.Commands.Register('" .. name .. "'): 'run' must be a function", 2)
     end
 
-    local stored = { name = name, help = def.help, usage = def.usage, perm = def.perm, run = def.run }
+    local stored = { name = name, help = def.help, usage = def.usage, run = def.run }
     if def.subcommands then
         if type(def.subcommands) ~= "table" or next(def.subcommands) == nil then
             error("OGP.Commands.Register('" .. name .. "'): 'subcommands' must not be empty", 2)
@@ -192,7 +186,7 @@ function Commands.Register(name, def)
             if type(sub) ~= "table" or type(sub.help) ~= "string" or type(sub.run) ~= "function" then
                 error("OGP.Commands.Register('" .. name .. "'): subcommand '" .. subName .. "' needs 'help' and 'run'", 2)
             end
-            stored.subcommands[subName] = { help = sub.help, usage = sub.usage, perm = sub.perm, run = sub.run }
+            stored.subcommands[subName] = { help = sub.help, usage = sub.usage, run = sub.run }
         end
     end
 

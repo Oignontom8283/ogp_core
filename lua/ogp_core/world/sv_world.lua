@@ -41,15 +41,11 @@ function World.Announce(message)
     PrintMessage(HUD_PRINTTALK, tostring(message))
 end
 
-local P = OGP.Permissions
-P.Register("ogp.world.info", { description = "See server and map information" })
-P.Register("ogp.world.manage", { description = "Change gravity, clean up the map, announce" })
-
 OGP.Commands.Register("ogp_world", {
     help = "Inspect and manage the map",
     subcommands = {
         info = {
-            help = "Show the map, gamemode, players and entity count", perm = "ogp.world.info",
+            help = "Show the map, gamemode, players and entity count",
             run = function(ctx)
                 local info = World.GetInfo()
                 ctx.Reply("Map %s, gamemode %s", info.map, info.gamemode)
@@ -57,7 +53,7 @@ OGP.Commands.Register("ogp_world", {
             end,
         },
         gravity = {
-            help = "Show or set the gravity", usage = "[value]", perm = "ogp.world.manage",
+            help = "Show or set the gravity", usage = "[value]",
             run = function(ctx, args)
                 if not args[1] then ctx.Reply("Gravity is %g.", World.GetGravity()) return end
                 local value = tonumber(args[1])
@@ -67,14 +63,14 @@ OGP.Commands.Register("ogp_world", {
             end,
         },
         cleanup = {
-            help = "Reset the map, removing everything created since it loaded", perm = "ogp.world.manage",
+            help = "Reset the map, removing everything created since it loaded",
             run = function(ctx)
                 World.Cleanup()
                 ctx.Reply("Map cleaned up.")
             end,
         },
         say = {
-            help = "Announce a message in every player's chat", usage = "<message>", perm = "ogp.world.manage",
+            help = "Announce a message in every player's chat", usage = "<message>",
             run = function(ctx, args)
                 if not args[1] then ctx.Reply("Usage: ogp_world say <message>") return end
                 World.Announce(table.concat(args, " "))

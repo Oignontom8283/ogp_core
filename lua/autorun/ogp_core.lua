@@ -19,7 +19,6 @@ local MODULES = {
     "files",
     "addon",
     "commands",
-    "permissions",
     "keys",
     "players",
     "entities",

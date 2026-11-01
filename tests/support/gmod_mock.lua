@@ -191,7 +191,6 @@ local function newPlayer(name)
     function p:PrintMessage(_, msg)
         if self.realm then table.insert(self.realm.output, (msg:gsub("\n$", ""))) end
     end
-    function p:IsListenServerHost() return self.host == true end
     return p
 end
 

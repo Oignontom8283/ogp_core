@@ -119,12 +119,6 @@ Entities.IsEntity = isThing
 
 -- Console -----------------------------------------------------------------------------------------
 
-local P = OGP.Permissions
-P.Register("ogp.entity.list", { description = "List and inspect entities" })
-P.Register("ogp.entity.spawn", { description = "Spawn entities, props and NPCs" })
-P.Register("ogp.entity.remove", { description = "Remove entities" })
-P.Register("ogp.entity.spawn_any", { description = "Spawn any entity class" })
-
 local function describeLine(ent)
     local d = Entities.Describe(ent)
     return string.format("#%-5d %-22s %s%s", d.index, d.class, tostring(d.position), d.spawnedByOGP and "  [OGP]" or "")
@@ -170,17 +164,17 @@ OGP.Commands.Register("ogp_entity", {
     help = "List, inspect, spawn and remove entities",
     subcommands = {
         list = {
-            help = "List entities", usage = "[class | npc_*] [spawned]", perm = "ogp.entity.list",
+            help = "List entities", usage = "[class | npc_*] [spawned]",
             run = function(ctx, args)
                 listInto(ctx, Entities.Find({ class = args[1] ~= "spawned" and args[1] or nil, spawned = args[1] == "spawned" or args[2] == "spawned" }))
             end,
         },
         count = {
-            help = "Count entities", usage = "[class]", perm = "ogp.entity.list",
+            help = "Count entities", usage = "[class]",
             run = function(ctx, args) ctx.Reply("%d entities.", Entities.Count({ class = args[1] })) end,
         },
         info = {
-            help = "Describe one entity", usage = "<index>", perm = "ogp.entity.list",
+            help = "Describe one entity", usage = "<index>",
             run = function(ctx, args)
                 local ent = entityArg(ctx, args)
                 if not ent then return end
@@ -192,7 +186,7 @@ OGP.Commands.Register("ogp_entity", {
             end,
         },
         spawn = {
-            help = "Create an entity of any class", usage = "<class> [x y z]", perm = "ogp.entity.spawn_any",
+            help = "Create an entity of any class", usage = "<class> [x y z]",
             run = function(ctx, args)
                 if not args[1] then ctx.Reply("Usage: ogp_entity spawn <class> [x y z]") return end
                 local pos = position(ctx, args, 2)
@@ -202,14 +196,14 @@ OGP.Commands.Register("ogp_entity", {
             end,
         },
         remove = {
-            help = "Remove an entity", usage = "<index>", perm = "ogp.entity.remove",
+            help = "Remove an entity", usage = "<index>",
             run = function(ctx, args)
                 local ent = entityArg(ctx, args)
                 if ent then Entities.Remove(ent) ctx.Reply("Removed.") end
             end,
         },
         clear = {
-            help = "Remove every entity created through OGP", usage = "[tag]", perm = "ogp.entity.remove",
+            help = "Remove every entity created through OGP", usage = "[tag]",
             run = function(ctx, args) ctx.Reply("Removed %d entities.", Entities.Clear({ spawned = true, tag = args[1] })) end,
         },
     },

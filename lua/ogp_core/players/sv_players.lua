@@ -268,12 +268,6 @@ end)
 
 -- Console ---------------------------------------------------------------------------------------
 
-local P = OGP.Permissions
-P.Register("ogp.player.list", { description = "List and inspect players" })
-P.Register("ogp.player.manage", { description = "Heal, kill, teleport or freeze players" })
-P.Register("ogp.player.weapons", { description = "Give or remove players' weapons" })
-P.Register("ogp.player.data", { description = "Read and write stored player data" })
-
 local function targets(ctx, query, many)
     if not query then ctx.Reply("Give a player: a name, an id, @me or @all.") return nil end
     local found = Players.Find(query, ctx.ply)
@@ -301,7 +295,7 @@ OGP.Commands.Register("ogp_player", {
     help = "Inspect and manage players",
     subcommands = {
         list = {
-            help = "List the connected players", perm = "ogp.player.list",
+            help = "List the connected players",
             run = function(ctx)
                 for _, p in ipairs(Players.GetAll()) do
                     ctx.Reply("%-24s %-20s %3d hp  %s", p:GetName(), p.id, p:GetHealth(), p:IsAlive() and "alive" or "dead")
@@ -309,7 +303,7 @@ OGP.Commands.Register("ogp_player", {
             end,
         },
         info = {
-            help = "Show the details of a player", usage = "<player>", perm = "ogp.player.list",
+            help = "Show the details of a player", usage = "<player>",
             run = function(ctx, args)
                 local found = targets(ctx, args[1])
                 if not found then return end
@@ -321,33 +315,33 @@ OGP.Commands.Register("ogp_player", {
             end,
         },
         kill = {
-            help = "Kill players", usage = "<player>", perm = "ogp.player.manage",
+            help = "Kill players", usage = "<player>",
             run = function(ctx, args) eachTarget(ctx, args[1], function(p) p:Kill() ctx.Reply("Killed %s.", p:GetName()) end) end,
         },
         respawn = {
-            help = "Respawn players", usage = "<player>", perm = "ogp.player.manage",
+            help = "Respawn players", usage = "<player>",
             run = function(ctx, args) eachTarget(ctx, args[1], function(p) p:Respawn() ctx.Reply("Respawned %s.", p:GetName()) end) end,
         },
         heal = {
-            help = "Restore players' health", usage = "<player>", perm = "ogp.player.manage",
+            help = "Restore players' health", usage = "<player>",
             run = function(ctx, args) eachTarget(ctx, args[1], function(p) p:Heal() ctx.Reply("Healed %s.", p:GetName()) end) end,
         },
         health = {
-            help = "Set players' health", usage = "<player> <amount>", perm = "ogp.player.manage",
+            help = "Set players' health", usage = "<player> <amount>",
             run = function(ctx, args)
                 local amount = parseNumber(ctx, args[2], "The amount")
                 if amount then eachTarget(ctx, args[1], function(p) p:SetHealth(amount) ctx.Reply("%s has %d hp.", p:GetName(), p:GetHealth()) end) end
             end,
         },
         armor = {
-            help = "Set players' armor", usage = "<player> <amount>", perm = "ogp.player.manage",
+            help = "Set players' armor", usage = "<player> <amount>",
             run = function(ctx, args)
                 local amount = parseNumber(ctx, args[2], "The amount")
                 if amount then eachTarget(ctx, args[1], function(p) p:SetArmor(amount) ctx.Reply("%s has %d armor.", p:GetName(), p:GetArmor()) end) end
             end,
         },
         teleport = {
-            help = "Move a player to coordinates or to another player", usage = "<player> <x y z | other player>", perm = "ogp.player.manage",
+            help = "Move a player to coordinates or to another player", usage = "<player> <x y z | other player>",
             run = function(ctx, args)
                 local found = targets(ctx, args[1])
                 if not found then return end
@@ -366,26 +360,26 @@ OGP.Commands.Register("ogp_player", {
             end,
         },
         freeze = {
-            help = "Freeze players in place", usage = "<player>", perm = "ogp.player.manage",
+            help = "Freeze players in place", usage = "<player>",
             run = function(ctx, args) eachTarget(ctx, args[1], function(p) p:Freeze(true) ctx.Reply("Froze %s.", p:GetName()) end) end,
         },
         unfreeze = {
-            help = "Let frozen players move again", usage = "<player>", perm = "ogp.player.manage",
+            help = "Let frozen players move again", usage = "<player>",
             run = function(ctx, args) eachTarget(ctx, args[1], function(p) p:Freeze(false) ctx.Reply("Unfroze %s.", p:GetName()) end) end,
         },
         give = {
-            help = "Give a weapon", usage = "<player> <weapon class>", perm = "ogp.player.weapons",
+            help = "Give a weapon", usage = "<player> <weapon class>",
             run = function(ctx, args)
                 if not args[2] then ctx.Reply("Usage: ogp_player give <player> <weapon class>") return end
                 eachTarget(ctx, args[1], function(p) p:Give(args[2]) ctx.Reply("Gave %s to %s.", args[2], p:GetName()) end)
             end,
         },
         strip = {
-            help = "Remove all weapons", usage = "<player>", perm = "ogp.player.weapons",
+            help = "Remove all weapons", usage = "<player>",
             run = function(ctx, args) eachTarget(ctx, args[1], function(p) p:StripWeapons() ctx.Reply("Stripped %s.", p:GetName()) end) end,
         },
         data = {
-            help = "Read or write stored data, even for a player who is not connected", usage = "<player id> <addon.key> [value]", perm = "ogp.player.data",
+            help = "Read or write stored data, even for a player who is not connected", usage = "<player id> <addon.key> [value]",
             run = function(ctx, args)
                 local id, key, value = args[1], args[2], args[3]
                 if not id or not key then ctx.Reply("Usage: ogp_player data <player id> <addon.key> [value]") return end

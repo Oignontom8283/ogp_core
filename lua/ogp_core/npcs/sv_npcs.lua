@@ -41,7 +41,7 @@ OGP.Commands.Register("ogp_npc", {
     help = "Spawn and manage NPCs",
     subcommands = {
         spawn = {
-            help = "Create an NPC", usage = "<class> [health] [x y z]", perm = "ogp.entity.spawn",
+            help = "Create an NPC", usage = "<class> [health] [x y z]",
             run = function(ctx, args)
                 if not args[1] then ctx.Reply("Usage: ogp_npc spawn <class> [health] [x y z]") return end
                 -- Three numbers after the class are coordinates; one, or four, start with the health.
@@ -54,11 +54,11 @@ OGP.Commands.Register("ogp_npc", {
             end,
         },
         list = {
-            help = "List NPCs", perm = "ogp.entity.list",
+            help = "List NPCs",
             run = function(ctx) C.listInto(ctx, NPCs.Find()) end,
         },
         remove = {
-            help = "Remove an NPC", usage = "<index>", perm = "ogp.entity.remove",
+            help = "Remove an NPC", usage = "<index>",
             run = function(ctx, args)
                 local ent = C.entityArg(ctx, args)
                 if not ent then return end
@@ -68,7 +68,7 @@ OGP.Commands.Register("ogp_npc", {
             end,
         },
         clear = {
-            help = "Remove every NPC created through OGP", perm = "ogp.entity.remove",
+            help = "Remove every NPC created through OGP",
             run = function(ctx) ctx.Reply("Removed %d NPCs.", NPCs.Clear({ spawned = true })) end,
         },
     },

@@ -62,15 +62,12 @@ return function(T, Mock, root)
         T.eq(world.cleanups, 1)
     end)
 
-    T.test("players need permission for world commands", function()
+    T.test("a player can run the world commands for now", function()
         local world, _, _ = setup()
         local user = world:NewClient("user")
         user:Boot()
         user:Command("ogp_world", "cleanup")
-        T.contains(user:Text(), "(ogp.world.manage)")
-        T.eq(world.cleanups, 0)
-        user.localPlayer.host = true
-        user:Command("ogp_world", "cleanup")
         T.eq(world.cleanups, 1)
     end)
+
 end

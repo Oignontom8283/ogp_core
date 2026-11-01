@@ -10,13 +10,11 @@ local function send(target, name)
     net.WriteString(info.name)
     net.WriteString(info.help)
     net.WriteString(info.usage)
-    net.WriteString(info.perm)
     net.WriteUInt(#info.subs, 8)
     for _, sub in ipairs(info.subs) do
         net.WriteString(sub.name)
         net.WriteString(sub.help)
         net.WriteString(sub.usage)
-        net.WriteString(sub.perm)
     end
     net.Send(target)
 end
@@ -36,3 +34,8 @@ Commands._OnRegistered = function(name)
     end
     if #targets > 0 then send(targets, name) end
 end
+
+-- There is no permission system for now: anyone who can reach the console can run every command.
+hook.Add("OGP.Ready", "OGP.Commands.Warning", function()
+    OGP.Log.Warn("OGP has no permission system yet: every player can run OGP commands. Only use it on a server you trust.")
+end)
