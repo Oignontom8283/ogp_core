@@ -69,7 +69,7 @@ return function(T, Mock, root)
         user:Command("ogp_world", "cleanup")
         T.contains(user:Text(), "(ogp.world.manage)")
         T.eq(world.cleanups, 0)
-        user.localPlayer.admin = true
+        user.localPlayer.host = true
         user:Command("ogp_world", "cleanup")
         T.eq(world.cleanups, 1)
     end)

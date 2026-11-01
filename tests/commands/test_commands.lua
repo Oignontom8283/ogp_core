@@ -50,7 +50,7 @@ return function(T, Mock, root)
         alice:Command("ogp_thing", "add", "widget")
         T.contains(alice:Text(), "You do not have permission to do that (test.add)")
         T.falsy(string.find(alice:Text(), "added widget", 1, true))
-        alice.localPlayer.superadmin = true
+        server.env.OGP.Permissions.Grant(alice.localPlayer:SteamID64(), "test.add")
         alice:Command("ogp_thing", "add", "widget")
         T.contains(alice:Text(), "added widget")
     end)
