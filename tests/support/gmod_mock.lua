@@ -216,6 +216,14 @@ local function newRealm(world, isServer, name)
         if #key == 1 and key:match("%a") then env["KEY_" .. key:upper()] = code end
     end
     env.KEY_F1, env.KEY_F2 = 92, 93
+    for i = 0, 9 do env["KEY_PAD_" .. i] = 37 + i end
+    env.chat = { AddText = function(...)
+        local parts = {}
+        for _, v in ipairs({ ... }) do
+            if type(v) == "string" then parts[#parts + 1] = v end
+        end
+        r.output[#r.output + 1] = "[chat] " .. table.concat(parts)
+    end }
 
     function env.Color(red, green, blue, alpha) return { r = red, g = green, b = blue, a = alpha or 255 } end
     function env.MsgC(...)
@@ -232,8 +240,20 @@ local function newRealm(world, isServer, name)
     function env.AddCSLuaFile(path) r.sentToClient[path or "<self>"] = true end
     function env.LocalPlayer() return r.localPlayer end
 
+    local function find(path)
+        for _, root in ipairs(world.roots) do
+            local full = root .. "/lua/" .. path
+            local handle = io.open(full, "r")
+            if handle then
+                handle:close()
+                return full
+            end
+        end
+        error("file not found in any addon: " .. path)
+    end
+
     function env.include(path)
-        local chunk = assert(loadfile(world.root .. "/lua/" .. path))
+        local chunk = assert(loadfile(find(path)))
         setfenv(chunk, env)
         return chunk()
     end
@@ -386,10 +406,16 @@ local function newRealm(world, isServer, name)
     function r.beginReading(data) reading = { data = data, pos = 1 } end
 
     -- Test helpers
-    function r:Load()
-        local chunk = assert(loadfile(world.root .. "/lua/autorun/ogp_core.lua"))
+    -- Runs lua/autorun/<name>.lua from whichever addon has it.
+    function r:LoadAutorun(name)
+        local chunk = assert(loadfile(find("autorun/" .. name .. ".lua")))
         setfenv(chunk, env)
         chunk()
+    end
+    -- Loads the core, then the other addons added with world:AddAddon, in that order.
+    function r:Load()
+        self:LoadAutorun("ogp_core")
+        for _, name in ipairs(world.addons) do self:LoadAutorun(name) end
     end
     function r:Run(event, ...) return env.hook.Run(event, ...) end
     function r:Boot()
@@ -409,11 +435,18 @@ end
 
 function Mock.NewWorld(root)
     local world = {
-        root = root, players = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
+        root = root, roots = { root }, addons = {}, players = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
         validClasses = {
             prop_physics = true, npc_citizen = true, npc_zombie = true, item_healthkit = true,
         },
     }
+
+    -- Makes another addon available: its lua/ folder is searched by include, and its autorun file runs
+    -- after the core's.
+    function world:AddAddon(addonRoot, autorunName)
+        self.roots[#self.roots + 1] = addonRoot
+        self.addons[#self.addons + 1] = autorunName
+    end
 
     function world:NewServer()
         self.server = newRealm(self, true, "server")
