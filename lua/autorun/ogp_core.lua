@@ -12,6 +12,7 @@ local FOLDER = "ogp_core/"
 -- Order matters. sh_ = both realms, sv_ = server only, cl_ = client only.
 local FILES = {
     "sh_log.lua",
+    "sh_files.lua",
     "sh_net.lua",
     "sh_addon.lua",
     "sh_permissions.lua",

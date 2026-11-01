@@ -109,16 +109,11 @@ local function storageFile()
     return "ogp/keys_" .. server .. ".json"
 end
 
-local function backupFile(name)
-    return (string.gsub(name, "%.json$", "_backup.json"))
-end
-
-local function parse(raw)
-    local data = raw and raw ~= "" and util.JSONToTable(raw)
-    if type(data) ~= "table" or data.format ~= FORMAT or type(data.binds) ~= "table" then return nil end
+local function validBinds(raw)
+    if type(raw) ~= "table" then return nil end
 
     local binds, rejected = {}, 0
-    for id, code in pairs(data.binds) do
+    for id, code in pairs(raw) do
         if type(id) == "string" and Keys.IsValidCode(code) then binds[id] = code else rejected = rejected + 1 end
     end
     if rejected > 0 then OGP.Log.Warn("ignored %d invalid key binding(s) in the saved file", rejected) end
@@ -127,12 +122,8 @@ end
 
 -- Loads the player's bindings for this server. A damaged file falls back to the last backup.
 function Keys.LoadBindings()
-    local name = storageFile()
-    local binds = parse(file.Read(name, "DATA"))
-    if not binds and file.Exists(name, "DATA") then
-        OGP.Log.Error("%s is damaged, trying the backup", name)
-    end
-    binds = binds or parse(file.Read(backupFile(name), "DATA"))
+    local data = OGP.Files.ReadJSON(storageFile(), FORMAT)
+    local binds = data and validBinds(data.binds)
 
     Keys._binds = binds or {}
     loaded = true
@@ -145,13 +136,7 @@ local function ensureLoaded()
 end
 
 local function save()
-    local name = storageFile()
-    file.CreateDir("ogp")
-
-    local previous = file.Read(name, "DATA")
-    if parse(previous) then file.Write(backupFile(name), previous) end
-
-    file.Write(name, util.TableToJSON({ format = FORMAT, binds = Keys._binds }, true))
+    OGP.Files.WriteJSON(storageFile(), { format = FORMAT, binds = Keys._binds })
 end
 
 -- Assigns a button to an action. When another action already uses it, nothing changes and the

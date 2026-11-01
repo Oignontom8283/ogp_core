@@ -7,7 +7,7 @@ package.path = root .. "/tests/?.lua;" .. package.path
 local T = require("framework")
 local Mock = require("gmod_mock")
 
-local suites = { "test_log", "test_addon", "test_keys", "test_keys_net", "test_keys_bind", "test_net_permissions", "test_commands" }
+local suites = { "test_log", "test_addon", "test_keys", "test_keys_net", "test_keys_bind", "test_net_permissions", "test_commands", "test_files" }
 
 for _, name in ipairs(suites) do
     print(name)
