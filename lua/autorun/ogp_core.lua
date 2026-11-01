@@ -9,6 +9,7 @@ local FOLDER = "ogp_core/"
 local FILES = {
     "sh_log.lua",
     "sh_addon.lua",
+    "sh_keys.lua",
 }
 
 for _, name in ipairs(FILES) do

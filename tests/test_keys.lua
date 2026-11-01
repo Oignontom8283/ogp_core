@@ -1,0 +1,87 @@
+return function(T, Mock, root)
+    local function newServer()
+        local world = Mock.NewWorld(root)
+        local server = world:NewServer()
+        server:Boot()
+        return world, server, server.env.OGP.Keys
+    end
+
+    T.test("register stores the definition with defaults", function()
+        local _, server, Keys = newServer()
+        local env = server.env
+        Keys.Register("shop.open", { name = "Open shop", default = env.KEY_I })
+        local key = Keys.Get("shop.open")
+        T.eq(key.name, "Open shop")
+        T.eq(key.description, "")
+        T.eq(key.category, "General")
+        T.eq(key.addon, "shop")
+        T.eq(key.default, env.KEY_I)
+        T.eq(key.binding, env.KEY_I)
+        T.eq(key.serverHandled, false)
+    end)
+
+    T.test("register validates its input", function()
+        local _, _, Keys = newServer()
+        T.raises(function() Keys.Register("noprefix", { name = "x" }) end, "invalid id")
+        T.raises(function() Keys.Register("Shop.Open", { name = "x" }) end, "invalid id")
+        T.raises(function() Keys.Register("shop.open", "x") end, "definition table")
+        T.raises(function() Keys.Register("shop.open", {}) end, "'name' is required")
+        T.raises(function() Keys.Register("shop.open", { name = "x", default = -1 }) end, "invalid default")
+        T.raises(function() Keys.Register("shop.open", { name = "x", default = 9999 }) end, "invalid default")
+        T.raises(function() Keys.Register("shop.open", { name = "x", OnPress = "no" }) end, "must be a function")
+        T.raises(function() Keys.Register("shop.open", { name = "x", description = 5 }) end, "'description'")
+    end)
+
+    T.test("get returns a copy", function()
+        local _, _, Keys = newServer()
+        Keys.Register("shop.open", { name = "Open shop" })
+        Keys.Get("shop.open").name = "changed"
+        T.eq(Keys.Get("shop.open").name, "Open shop")
+        T.eq(Keys.Get("shop.unknown"), nil)
+    end)
+
+    T.test("registering again updates the same action", function()
+        local _, _, Keys = newServer()
+        Keys.Register("shop.open", { name = "Open shop" })
+        Keys.Register("shop.open", { name = "Open the shop" })
+        T.eq(#Keys.List(), 1)
+        T.eq(Keys.Get("shop.open").name, "Open the shop")
+    end)
+
+    T.test("list is sorted by category then name", function()
+        local _, _, Keys = newServer()
+        Keys.Register("a.two", { name = "Beta", category = "Zed" })
+        Keys.Register("a.one", { name = "Alpha", category = "Zed" })
+        Keys.Register("a.three", { name = "Gamma", category = "Abc" })
+        local ids = {}
+        for _, key in ipairs(Keys.List()) do ids[#ids + 1] = key.id end
+        T.eq(table.concat(ids, ","), "a.three,a.one,a.two")
+    end)
+
+    T.test("sharing a default button is reported and listed as a conflict", function()
+        local _, server, Keys = newServer()
+        local env = server.env
+        Keys.Register("shop.open", { name = "Open shop", default = env.KEY_I })
+        server:ClearOutput()
+        Keys.Register("bank.open", { name = "Open bank", default = env.KEY_I })
+        T.contains(server:Text(), "key 'bank.open' uses the same button as: shop.open")
+        local conflicts = Keys.GetConflicts()
+        T.eq(table.concat(conflicts[env.KEY_I], ","), "bank.open,shop.open")
+        T.eq(table.concat(Keys.FindUsers(env.KEY_I, "bank.open"), ","), "shop.open")
+    end)
+
+    T.test("unbound keys never conflict", function()
+        local _, server, Keys = newServer()
+        Keys.Register("a.one", { name = "One" })
+        Keys.Register("a.two", { name = "Two" })
+        T.eq(next(Keys.GetConflicts()), nil)
+        T.falsy(string.find(server:Text(), "same button", 1, true))
+    end)
+
+    T.test("the registry survives a reload of the core", function()
+        local _, server, Keys = newServer()
+        Keys.Register("shop.open", { name = "Open shop" })
+        server:Load()
+        T.eq(server.env.OGP.Keys.Get("shop.open").name, "Open shop")
+    end)
+end
