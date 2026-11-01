@@ -76,7 +76,7 @@ end
 
 -- Declares an addon to the core: its id, version and dependencies.
 --   OGP.Addon.Declare({
---       id = "my_addon", version = "1.0.0", name = "My Addon",
+--       id = "my_addon", version = "1.0.0", name = "My Addon", description = "What it does.",
 --       requires = { ogp_core = ">=0.1" },   -- must be present
 --       optional = { ogp_ui = "*" },         -- used when present
 --   })
@@ -94,6 +94,7 @@ function Addon.Declare(def)
     local record = {
         id = id,
         name = type(def.name) == "string" and def.name or id,
+        description = type(def.description) == "string" and def.description or nil,
         version = def.version,
         requires = checkDependencies(id, def.requires, "requires"),
         optional = checkDependencies(id, def.optional, "optional"),

@@ -292,6 +292,40 @@ function Toml.AddEntry(doc, section, key, value, comments)
     }
 end
 
+-- Makes sure the top of the document is this block of comment lines (given without the "# "). If the document
+-- already starts with a comment block that is the previous version of this one, it is replaced; otherwise the
+-- lines are put above whatever is there, followed by a blank line. `isOurs(line)` says whether the first line of
+-- the block at the top is one of ours (by default: the same as the new first line). Returns true if anything changed.
+function Toml.SetHeader(doc, comments, isOurs)
+    local desired = {}
+    for _, comment in ipairs(comments) do desired[#desired + 1] = comment == "" and "#" or ("# " .. comment) end
+    if #desired == 0 then return false end
+
+    local lines = doc.lines
+    local top = 0
+    while lines[top + 1] and string.sub(lines[top + 1], 1, 1) == "#" do top = top + 1 end
+
+    if top > 0 and (isOurs and isOurs(lines[1]) or lines[1] == desired[1]) then
+        local same = top == #desired
+        if same then
+            for i = 1, top do
+                if lines[i] ~= desired[i] then same = false break end
+            end
+        end
+        if same then return false end
+
+        for _ = 1, top do table.remove(lines, 1) end
+        for i, text in ipairs(desired) do table.insert(lines, i, text) end
+        shiftLines(doc, top + 1, #desired - top)
+        return true
+    end
+
+    desired[#desired + 1] = ""
+    for i, text in ipairs(desired) do table.insert(lines, i, text) end
+    shiftLines(doc, 1, #desired)
+    return true
+end
+
 -- The text of the document, with the line endings it was read with.
 function Toml.Render(doc)
     if #doc.lines == 0 then return "" end

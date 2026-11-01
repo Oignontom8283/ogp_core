@@ -117,4 +117,12 @@ return function(T, Mock, root)
         for _, record in ipairs(Addon.List()) do ids[#ids + 1] = record.id end
         T.eq(table.concat(ids, ","), "alpha,ogp_core,zeta")
     end)
+
+    T.test("an addon can say what it does", function()
+        local _, Addon = newServer()
+        Addon.Declare({ id = "shop", name = "Shop", version = "1.0.0", description = "Sells things." })
+        Addon.Declare({ id = "bare", version = "1.0.0" })
+        T.eq(Addon.Get("shop").description, "Sells things.")
+        T.eq(Addon.Get("bare").description, nil)
+    end)
 end

@@ -23,6 +23,8 @@ return function(T, Mock, root)
         T.falsy(server.files[PATH], "written on the next tick")
         world:Flush()
         T.eq(server.files[PATH], [[
+# demo
+
 # Language of the messages
 # Default: "en"
 language = "en"
@@ -134,8 +136,11 @@ mode = "normal"
         T.eq(Config.limit, 7)
         T.eq(Config.mode, "easy")
         world:Flush()
-        T.eq(server.files[PATH], before)
-        T.eq(server.mtimes[PATH], 1)
+        T.eq(server.files[PATH], "# demo\n\n" .. before, "the header is added on top, nothing else changes")
+        T.eq(server.mtimes[PATH], 2)
+        Config.Reload()
+        world:Flush()
+        T.eq(server.mtimes[PATH], 2, "and once it is there the file is left alone")
     end)
 
     T.test("a setting missing from an existing file is added in its table, the rest left alone", function()
@@ -145,6 +150,8 @@ mode = "normal"
         declare(env)
         world:Flush()
         T.eq(server.files[PATH], [[
+# demo
+
 # mine
 
 # Language of the messages

@@ -28,6 +28,7 @@ local suites = {
     "config/test_toml",
     "config/test_fields",
     "config/test_config",
+    "config/test_config_header",
     "perf/test_perf",
 }
 
