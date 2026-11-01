@@ -12,6 +12,7 @@
 -- right player object is passed in; the returned message is shown to them. An action written on the server
 -- (in an sv_ file) receives the OGP Player; one written on the client (a cl_ file) receives the local player.
 -- A last function runs when the key is released: Add(id, help, key, onPress, onRelease).
+-- To answer later, use the second argument: function(player, reply) ... reply("Done.") ... end
 
 OGP.Actions = OGP.Actions or {}
 local Actions = OGP.Actions
@@ -27,7 +28,9 @@ local function messageFor(action, text)
 end
 
 -- Runs one side of an action for a player and shows the message it returns. On the server `who` is the OGP
--- Player (or a GMod player entity); on the client it is the local player.
+-- Player (or a GMod player entity); on the client it is the local player. The function also receives `reply`,
+-- to answer later (after a timer, or once saved data is read): it shows the message the same way, and does
+-- nothing if the player has left.
 local function fire(action, who, released)
     local fn = released and action.release or action.run
     if not fn then return nil end
@@ -35,11 +38,17 @@ local function fire(action, who, released)
     local message
     if SERVER then
         local player = (type(who) == "table" and who.IsA) and who or OGP.Players.GetByEntity(who)
-        message = fn(player)
-        if message ~= nil and player:IsOnline() then player:Notify(messageFor(action, message)) end
+        local function reply(text)
+            if player:IsOnline() then player:Notify(messageFor(action, text)) end
+        end
+        message = fn(player, reply)
+        if message ~= nil then reply(message) end
     else
-        message = fn(who)
-        if message ~= nil then chat.AddText(Color(120, 200, 255), messageFor(action, message)) end
+        local function reply(text)
+            chat.AddText(Color(120, 200, 255), messageFor(action, text))
+        end
+        message = fn(who, reply)
+        if message ~= nil then reply(message) end
     end
     return message
 end
