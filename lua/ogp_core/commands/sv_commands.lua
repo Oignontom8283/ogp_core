@@ -22,7 +22,9 @@ end
 -- Clients learn the server's commands so their ogp_help is complete.
 OGP.Net.OnReady("ogp_commands", function(ply)
     local list = {}
-    for name in pairs(Commands._defs) do list[#list + 1] = name end
+    for name, def in pairs(Commands._defs) do
+        if not def.suspended then list[#list + 1] = name end
+    end
     table.sort(list)
     for _, name in ipairs(list) do send(ply, name) end
 end)

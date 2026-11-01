@@ -66,12 +66,12 @@ local function allow(ply)
     return true
 end
 
-net.Receive("ogp_key", function(_, ply)
-    if not IsValid(ply) or not allow(ply) then return end
-
-    local d = Keys._byNetId[net.ReadUInt(16)]
-    local down = net.ReadBool()
-    if not d or not Keys._ServerHandled(d) then return end
+-- Runs the server side of a key as if `ply` had pressed it (down = true) or released it (down = false).
+-- This is what a player's key press does once it reaches the server; code can call it too, for a bot or
+-- a test. Returns false when the key does not exist, has nothing to run on the server, or CanUse refuses.
+function Keys.Trigger(ply, id, down)
+    local d = Keys._defs[id]
+    if not IsValid(ply) or not d or not Keys._ServerHandled(d) then return false end
 
     local held = Keys._held[ply]
     if not held then
@@ -80,22 +80,31 @@ net.Receive("ogp_key", function(_, ply)
     end
 
     if down then
-        if held[d.netId] then return end
+        if held[d.netId] then return false end
         if d.CanUse then
             local ok, allowed = pcall(d.CanUse, ply)
             if not ok then
                 OGP.Log.Error("key '%s' CanUse failed: %s", d.id, tostring(allowed))
-                return
+                return false
             end
-            if not allowed then return end
+            if not allowed then return false end
         end
         held[d.netId] = true
         if d.OnPress then Keys._Call(d, d.OnPress, ply) end
     else
-        if not held[d.netId] then return end
+        if not held[d.netId] then return false end
         held[d.netId] = nil
         if d.OnRelease then Keys._Call(d, d.OnRelease, ply) end
     end
+    return true
+end
+
+net.Receive("ogp_key", function(_, ply)
+    if not IsValid(ply) or not allow(ply) then return end
+
+    local d = Keys._byNetId[net.ReadUInt(16)]
+    local down = net.ReadBool()
+    if d then Keys.Trigger(ply, d.id, down) end
 end)
 
 -- A player who leaves while holding a key releases it, so handlers never stay "held".

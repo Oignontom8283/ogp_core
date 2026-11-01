@@ -141,7 +141,14 @@ local function newEntity(world, class)
     function e:Give(weapon) self.weapons[#self.weapons + 1] = weapon end
     function e:Activate() self.activated = true end
     function e:Spawn() self.spawned = true; world.entities[#world.entities + 1] = self end
+    function e:IsMarkedForDeletion() return self.killme == true end
+    -- Like the engine, removal can be deferred to the end of the tick (world:EndTick()).
     function e:Remove()
+        if world.deferRemoval then
+            self.killme = true
+            world.pendingRemovals[#world.pendingRemovals + 1] = self
+            return
+        end
         self.valid = false
         for i, other in ipairs(world.entities) do
             if other == self then table.remove(world.entities, i) break end
@@ -165,6 +172,7 @@ local function newPlayer(name)
     p.pos, p.ang, p.eyeHit = Vector(0, 0, 0), Angle(), Vector(100, 0, 0)
     p.steamid64 = "76561198" .. string.format("%09d", #name * 1111 + string.byte(name, 1))
     function p:IsPlayer() return true end
+    function p:IsMarkedForDeletion() return false end
     function p:IsNPC() return false end
     function p:IsWorld() return false end
     function p:IsBot() return self.bot == true end
@@ -234,6 +242,7 @@ local function newRealm(world, isServer, name)
     function env.ErrorNoHalt(...) r.output[#r.output + 1] = table.concat({ ... }) end
     function env.IsValid(o) return type(o) == "table" and o.IsValid ~= nil and o:IsValid() end
     function env.SysTime() return world.time end
+    function env.CurTime() return world.time end
     function env.IsFirstTimePredicted() return r.state.firstTime end
     function env.AddCSLuaFile(path) r.sentToClient[path or "<self>"] = true end
     function env.LocalPlayer() return r.localPlayer end
@@ -365,7 +374,8 @@ local function newRealm(world, isServer, name)
         world.cleanups = world.cleanups + 1
         for i = #world.entities, 1, -1 do world.entities[i].valid = false; world.entities[i] = nil end
     end
-    env.engine = { ActiveGamemode = function() return "ogp_test_mode" end }
+    env.engine = { ActiveGamemode = function() return "ogp_test_mode" end, TickInterval = function() return 0.015 end }
+    function env.ents.GetCount() return #world.entities end
 
     -- Network: writes are recorded, delivery happens in world:Flush().
     local current, reading
@@ -425,6 +435,11 @@ local function newRealm(world, isServer, name)
     function r:Command(cmd, ...)
         self.commands[cmd](nil, cmd, { ... })
     end
+    -- Runs a command through the registry as the server console would, even when it is suspended
+    -- and therefore not a console command.
+    function r:Dispatch(cmd, ...)
+        env.OGP.Commands.Dispatch(cmd, nil, { ... })
+    end
     function r:Text() return table.concat(self.output, "\n") end
     function r:ClearOutput() self.output = {} end
 
@@ -433,7 +448,7 @@ end
 
 function Mock.NewWorld(root)
     local world = {
-        root = root, roots = { root }, addons = {}, players = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
+        root = root, roots = { root }, addons = {}, players = {}, pendingRemovals = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
         validClasses = {
             prop_physics = true, npc_citizen = true, npc_zombie = true, item_healthkit = true,
         },
@@ -467,6 +482,10 @@ function Mock.NewWorld(root)
             self.env.hook.Run("PlayerButtonUp", self.localPlayer, code)
             world:Flush()
         end
+        -- Runs a server command for this player through the registry (also works when it is suspended).
+        function client:ServerDispatch(cmd, ...)
+            world.server.env.OGP.Commands.Dispatch(cmd, self.localPlayer, { ... })
+        end
         -- A command the client does not know is sent to the server, as the engine does.
         function client:Command(cmd, ...)
             if self.commands[cmd] then
@@ -493,6 +512,18 @@ function Mock.NewWorld(root)
         if not fn then return end
         receiverRealm.beginReading(msg.data)
         if receiverRealm.isServer then fn(#msg.data, ply) else fn(#msg.data) end
+    end
+
+    -- The end of a server tick: entities removed during it really go.
+    function world:EndTick()
+        local pending = self.pendingRemovals
+        self.pendingRemovals = {}
+        for _, e in ipairs(pending) do
+            e.valid = false
+            for i, other in ipairs(self.entities) do
+                if other == e then table.remove(self.entities, i) break end
+            end
+        end
     end
 
     function world:RunTimers()

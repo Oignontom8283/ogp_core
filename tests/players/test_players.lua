@@ -158,10 +158,10 @@ return function(T, Mock, root)
         T.raises(function() record:SetData("shop.fn", function() end) end, "must be a string, number, boolean or table")
     end)
 
-    T.test("facets add a section to every player without clashing with methods", function()
-        local world, _, Players = setup()
+    T.test("a section on PlayerRecord reaches every player, connected or not", function()
+        local world, server, Players = setup()
         local made = 0
-        Players.RegisterFacet("inventory", function(p)
+        server.env.OGP.PlayerRecord:RegisterFacet("inventory", function(p)
             made = made + 1
             return { owner = p.id }
         end)
@@ -171,20 +171,33 @@ return function(T, Mock, root)
         T.eq(p.inventory, p.inventory)
         T.eq(made, 1)
         T.eq(Players.GetRecord("someone").inventory.owner, "someone")
-        T.raises(function() Players.RegisterFacet("Kill", function() end) end, "invalid name")
     end)
 
-    T.test("facet names are lowercase, so they never clash with the player methods", function()
-        local _, _, Players = setup()
-        T.raises(function() Players.RegisterFacet("Heal", function() end) end, "invalid name")
-        T.raises(function() Players.RegisterFacet("id", function() end) end, "already a player method")
-        T.raises(function() Players.RegisterFacet("shop", "not a function") end, "factory function")
-    end)
-
-    T.test("a facet marked online-only is refused for offline records", function()
-        local world, _, Players = setup()
-        Players.RegisterFacet("loadout", function() return {} end, { onlineOnly = true })
+    T.test("a section on Player exists only for connected players", function()
+        local world, server, Players = setup()
+        server.env.OGP.Player:RegisterFacet("loadout", function() return {} end)
         T.truthy(Players.GetByEntity(join(world, "alice").localPlayer).loadout)
         T.raises(function() return Players.GetRecord("offline").loadout end, "needs a connected player")
+    end)
+
+    T.test("section names are lowercase, so they never clash with the player methods", function()
+        local _, server = setup()
+        local Player = server.env.OGP.Player
+        T.raises(function() Player:RegisterFacet("Heal", function() end) end, "invalid section name")
+        T.raises(function() Player:RegisterFacet("id", function() end) end, "already used")
+        T.raises(function() Player:RegisterFacet("shop", "not a function") end, "factory function")
+    end)
+
+    T.test("players are objects: classes, properties and IsA", function()
+        local world, server, Players = setup()
+        local env = server.env
+        local p = Players.GetByEntity(join(world, "alice").localPlayer)
+        T.truthy(p:IsA(env.OGP.Player))
+        T.truthy(p:IsA(env.OGP.PlayerRecord))
+        T.truthy(p:IsA(env.OGP.Object))
+        T.falsy(Players.GetRecord("offline"):IsA(env.OGP.Player))
+        p:SetProperty("shop.discount", 15)
+        T.eq(p:GetProperty("shop.discount"), 15)
+        T.eq(tostring(p), "Player(" .. p.id .. ")")
     end)
 end

@@ -57,7 +57,9 @@ end
 function Commands.List()
     local list = {}
     for _, name in ipairs(names(Commands._defs)) do
-        list[#list + 1] = { info = describe(Commands._defs[name]), remote = false }
+        if not Commands._defs[name].suspended then
+            list[#list + 1] = { info = describe(Commands._defs[name]), remote = false }
+        end
     end
     for _, name in ipairs(names(Commands._remote)) do
         if not Commands._defs[name] then list[#list + 1] = { info = Commands._remote[name], remote = true } end
@@ -89,7 +91,25 @@ function Commands.ListLines()
     for _, entry in ipairs(Commands.List()) do
         lines[#lines + 1] = string.format("  %-20s %s%s", entry.info.name, entry.info.help, entry.remote and " (server)" or "")
     end
+    local suspended = Commands.SuspendedCount()
+    if suspended > 0 then
+        lines[#lines + 1] = string.format("%d more command(s) are suspended for now.", suspended)
+    end
     return lines
+end
+
+function Commands.IsSuspended(name)
+    local def = Commands._defs[name]
+    return def ~= nil and def.suspended == true
+end
+
+-- How many commands of this realm are registered but suspended.
+function Commands.SuspendedCount()
+    local count = 0
+    for _, def in pairs(Commands._defs) do
+        if def.suspended then count = count + 1 end
+    end
+    return count
 end
 
 local function printLines(ctx, lines)
@@ -159,6 +179,8 @@ end
 -- ran the command, or nil for the server console; ctx.Reply prints to whoever ran it.
 -- A command registered on the server also works from a player's console and appears in their
 -- ogp_help.
+-- With `suspended = true` the command is kept but not available: it is not a console command and is
+-- not listed. Commands.Dispatch can still run it, and removing the flag turns it back on.
 function Commands.Register(name, def)
     if type(name) ~= "string" or not string.match(name, NAME_PATTERN) then
         error("OGP.Commands.Register: invalid name '" .. tostring(name) .. "' (expected 'ogp_...' in lowercase)", 2)
@@ -173,7 +195,7 @@ function Commands.Register(name, def)
         error("OGP.Commands.Register('" .. name .. "'): 'run' must be a function", 2)
     end
 
-    local stored = { name = name, help = def.help, usage = def.usage, run = def.run }
+    local stored = { name = name, help = def.help, usage = def.usage, run = def.run, suspended = def.suspended == true }
     if def.subcommands then
         if type(def.subcommands) ~= "table" or next(def.subcommands) == nil then
             error("OGP.Commands.Register('" .. name .. "'): 'subcommands' must not be empty", 2)
@@ -191,6 +213,8 @@ function Commands.Register(name, def)
     end
 
     Commands._defs[name] = stored
+    if stored.suspended then return true end
+
     concommand.Add(name, function(ply, _, args) Commands.Dispatch(name, ply, args) end, autocomplete(name))
 
     if Commands._OnRegistered then Commands._OnRegistered(name) end
@@ -207,6 +231,7 @@ Commands.Register("ogp_help", {
         end
         local name = string.lower(args[1])
         if not string.match(name, "^ogp_") then name = "ogp_" .. name end
+        if Commands.IsSuspended(name) then ctx.Reply("%s is suspended for now.", name) return end
         local lines = Commands.HelpLines(name)
         if lines then printLines(ctx, lines) else ctx.Reply("Unknown command '%s'. Try: ogp_help", args[1]) end
     end,
