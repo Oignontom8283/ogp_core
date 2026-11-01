@@ -117,11 +117,16 @@ end
 -- True for a valid entity that is neither a player nor the world.
 Entities.IsEntity = isThing
 
+-- "x y z" with whole numbers, for console replies.
+function Entities.FormatVector(v)
+    return string.format("%.0f %.0f %.0f", v.x, v.y, v.z)
+end
+
 -- Console -----------------------------------------------------------------------------------------
 
 local function describeLine(ent)
     local d = Entities.Describe(ent)
-    return string.format("#%-5d %-22s %s%s", d.index, d.class, tostring(d.position), d.spawnedByOGP and "  [OGP]" or "")
+    return string.format("#%-5d %-22s %s%s", d.index, d.class, Entities.FormatVector(d.position), d.spawnedByOGP and "  [OGP]" or "")
 end
 
 local function listInto(ctx, list)
@@ -181,7 +186,7 @@ OGP.Commands.Register("ogp_entity", {
                 local d = Entities.Describe(ent)
                 ctx.Reply("#%d %s", d.index, d.class)
                 ctx.Reply("  model %s", d.model ~= "" and d.model or "-")
-                ctx.Reply("  position %s, health %d", tostring(d.position), d.health)
+                ctx.Reply("  position %s, health %d", Entities.FormatVector(d.position), d.health)
                 ctx.Reply("  created through OGP: %s%s", d.spawnedByOGP and "yes" or "no", d.tag and (" (tag " .. d.tag .. ")") or "")
             end,
         },

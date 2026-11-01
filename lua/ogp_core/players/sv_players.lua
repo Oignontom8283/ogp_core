@@ -310,7 +310,7 @@ OGP.Commands.Register("ogp_player", {
                 local p = found[1]
                 ctx.Reply("%s (%s)", p:GetName(), p.id)
                 ctx.Reply("  health %d, armor %d, %s, %s", p:GetHealth(), p:GetArmor(), p:IsAlive() and "alive" or "dead", p:IsFrozen() and "frozen" or "free")
-                ctx.Reply("  position %s", tostring(p:GetPosition()))
+                ctx.Reply("  position %s", OGP.Entities.FormatVector(p:GetPosition()))
                 ctx.Reply("  weapons: %s", #p:GetWeapons() > 0 and table.concat(p:GetWeapons(), ", ") or "none")
             end,
         },
@@ -356,7 +356,7 @@ OGP.Commands.Register("ogp_player", {
                     destination = other[1]:GetPosition() + Vector(0, 0, 8)
                 end
                 found[1]:Teleport(destination)
-                ctx.Reply("Moved %s to %s.", found[1]:GetName(), tostring(destination))
+                ctx.Reply("Moved %s to %s.", found[1]:GetName(), OGP.Entities.FormatVector(destination))
             end,
         },
         freeze = {
