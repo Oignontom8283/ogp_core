@@ -1,0 +1,186 @@
+return function(T, Mock, root)
+    local function setup()
+        local world = Mock.NewWorld(root)
+        local server = world:NewServer()
+        server:Boot()
+        return world, server, server.env
+    end
+
+    local function join(world, name)
+        local client = world:NewClient(name)
+        client:Boot()
+        return client
+    end
+
+    T.test("Key names give the engine's key codes", function()
+        local _, _, env = setup()
+        local Key = env.OGP.Key
+        T.eq(Key.Pad5, env.KEY_PAD_5)
+        T.eq(Key.Pad0, env.KEY_PAD_0)
+        T.eq(Key.A, env.KEY_A)
+        T.eq(Key.F1, env.KEY_F1)
+        T.eq(Key.NotAKey, nil)
+    end)
+
+    T.test("an action is defined in one line and becomes a key with its default", function()
+        local world, server, env = setup()
+        env.OGP.Addon.Declare({ id = "demo", name = "Demo Addon", version = "1.0.0" })
+        local Actions = env.OGP.Actions.For("demo")
+        Actions.Add("heal", "Heal yourself", env.OGP.Key.Pad3, function() end)
+
+        local client = join(world, "alice")
+        local key = client.env.OGP.Keys.Get("demo.heal")
+        T.eq(key.name, "Heal yourself")
+        T.eq(key.category, "Demo Addon")
+        T.eq(key.default, client.env.KEY_PAD_3)
+        T.eq(key.binding, client.env.KEY_PAD_3)
+        T.truthy(key.serverHandled)
+
+        local info = env.OGP.Actions.Get("demo.heal")
+        T.eq(info.addon, "demo")
+        T.eq(info.help, "Heal yourself")
+        T.eq(info.key, env.KEY_PAD_3)
+        T.eq(info.category, "Demo Addon")
+    end)
+
+    T.test("pressing the key runs the action with the OGP Player and shows the message", function()
+        local world, server, env = setup()
+        local received
+        env.OGP.Actions.For("demo").Add("hello", "Say hello", env.OGP.Key.Pad1, function(player)
+            received = player
+            return "Hello " .. player:GetName()
+        end)
+        local alice = join(world, "alice")
+        alice:Press(alice.env.KEY_PAD_1)
+        T.truthy(received:IsA(env.OGP.Player))
+        T.eq(received:GetName(), "alice")
+        T.contains(alice:Text(), "[chat] [demo] Hello alice")
+    end)
+
+    T.test("an action that returns nothing shows nothing", function()
+        local world, server, env = setup()
+        local ran = 0
+        env.OGP.Actions.For("demo").Add("quiet", "Do it quietly", env.OGP.Key.Pad1, function() ran = ran + 1 end)
+        local alice = join(world, "alice")
+        alice:Press(alice.env.KEY_PAD_1)
+        T.eq(ran, 1)
+        T.falsy(string.find(alice:Text(), "[chat]", 1, true))
+    end)
+
+    T.test("a last function runs on release", function()
+        local world, server, env = setup()
+        local log = {}
+        env.OGP.Actions.For("demo").Add("hold", "Hold it", env.OGP.Key.Pad0,
+            function() log[#log + 1] = "down" return "On." end,
+            function() log[#log + 1] = "up" return "Off." end)
+        local alice = join(world, "alice")
+        alice:Press(alice.env.KEY_PAD_0)
+        alice:Release(alice.env.KEY_PAD_0)
+        T.eq(table.concat(log, ","), "down,up")
+        T.contains(alice:Text(), "[demo] On.")
+        T.contains(alice:Text(), "[demo] Off.")
+    end)
+
+    T.test("an action without a default key is still an action, bound by the player later", function()
+        local world, server, env = setup()
+        local ran = 0
+        env.OGP.Actions.For("demo").Add("later", "No default key", nil, function() ran = ran + 1 end)
+        local alice = join(world, "alice")
+        alice:Press(alice.env.KEY_PAD_1)
+        T.eq(ran, 0)
+        alice.env.OGP.Keys.Rebind("demo.later", alice.env.KEY_PAD_1)
+        alice:Press(alice.env.KEY_PAD_1)
+        T.eq(ran, 1)
+    end)
+
+    T.test("an action can be run by code, with the same message handling", function()
+        local world, server, env = setup()
+        env.OGP.Actions.For("demo").Add("hello", "Say hello", env.OGP.Key.Pad1, function(player) return "Hi " .. player:GetName() end)
+        local alice = join(world, "alice")
+        local player = env.OGP.Players.GetByEntity(alice.localPlayer)
+        T.eq(env.OGP.Actions.Run("demo.hello", player), "Hi alice")
+        T.contains(alice:Text(), "[demo] Hi alice")
+        T.eq(env.OGP.Actions.Run("demo.hello", alice.localPlayer), "Hi alice", "a GMod player entity works too")
+        T.raises(function() env.OGP.Actions.Run("demo.nothing", player) end, "unknown action")
+    end)
+
+    T.test("an action that fails is logged and does not stop the server", function()
+        local world, server, env = setup()
+        env.OGP.Actions.For("demo").Add("boom", "Fails", env.OGP.Key.Pad1, function() error("kaboom") end)
+        local alice = join(world, "alice")
+        alice:Press(alice.env.KEY_PAD_1)
+        T.contains(server:Text(), "key 'demo.boom' handler failed")
+        T.contains(server:Text(), "kaboom")
+    end)
+
+    T.test("adding validates its input", function()
+        local _, _, env = setup()
+        local Actions = env.OGP.Actions
+        local run = function() end
+        T.raises(function() Actions.For("Bad Addon") end, "invalid addon id")
+        local demo = Actions.For("demo")
+        T.raises(function() demo.Add("Bad Id", "x", nil, run) end, "invalid id")
+        T.raises(function() demo.Add("a", "", nil, run) end, "help text is required")
+        T.raises(function() demo.Add("a", string.rep("x", 65), nil, run) end, "help text is required")
+        T.raises(function() demo.Add("a", "x", 9999, run) end, "invalid key")
+        T.raises(function() demo.Add("a", "x", nil, "no") end, "needs a function")
+        T.raises(function() demo.Add("a", "x", nil, run, "no") end, "release action must be a function")
+        T.raises(function() Actions.Add("nodot", { help = "x", run = run }) end, "invalid id")
+    end)
+
+    T.test("defining an action again replaces it", function()
+        local world, server, env = setup()
+        local demo = env.OGP.Actions.For("demo")
+        demo.Add("a", "First", env.OGP.Key.Pad1, function() return "one" end)
+        demo.Add("a", "Second", env.OGP.Key.Pad1, function() return "two" end)
+        T.eq(#env.OGP.Actions.List("demo"), 1)
+        T.eq(env.OGP.Actions.Get("demo.a").help, "Second")
+        local alice = join(world, "alice")
+        alice:Press(alice.env.KEY_PAD_1)
+        T.contains(alice:Text(), "[demo] two")
+    end)
+
+    T.test("actions are listed sorted, for everyone or for one addon", function()
+        local _, _, env = setup()
+        local zed, abc = env.OGP.Actions.For("zed"), env.OGP.Actions.For("abc")
+        zed.Add("two", "Two", nil, function() end)
+        abc.Add("one", "One", nil, function() end)
+        zed.Add("one", "One", nil, function() end)
+        local all = {}
+        for _, a in ipairs(env.OGP.Actions.List()) do all[#all + 1] = a.id end
+        T.eq(table.concat(all, ","), "abc.one,zed.one,zed.two")
+        T.eq(#env.OGP.Actions.List("zed"), 2)
+        T.eq(env.OGP.Actions.Get("zed.nothing"), nil)
+    end)
+
+    T.test("a client-side action runs on the client with the local player", function()
+        local world, server, env = setup()
+        local alice = join(world, "alice")
+        local seen
+        alice.env.OGP.Actions.For("demo").Add("hello", "Local hello", alice.env.OGP.Key.Pad8, function(ply)
+            seen = ply
+            return "Hello from the client"
+        end)
+        alice:Press(alice.env.KEY_PAD_8)
+        T.eq(seen, alice.localPlayer)
+        T.contains(alice:Text(), "[chat] [demo] Hello from the client")
+        T.eq(#world.queue, 0, "nothing is sent to the server")
+        T.eq(env.OGP.Keys.Get("demo.hello"), nil)
+    end)
+
+    T.test("the actions command (suspended) lists and runs actions", function()
+        local world, server, env = setup()
+        env.OGP.Actions.For("demo").Add("hello", "Say hello", env.OGP.Key.Pad1, function(player) return "Hi " .. player:GetName() end)
+        T.truthy(env.OGP.Commands.IsSuspended("ogp_actions"))
+        server:Dispatch("ogp_actions", "list", "demo")
+        T.contains(server:Text(), "demo.hello")
+        T.contains(server:Text(), "1 actions.")
+        server:Dispatch("ogp_actions", "run", "demo.hello")
+        T.contains(server:Text(), "use this from a player's console")
+        local alice = join(world, "alice")
+        alice:ServerDispatch("ogp_actions", "run", "demo.hello")
+        T.contains(alice:Text(), "Hi alice")
+        alice:ServerDispatch("ogp_actions", "run", "demo.nothing")
+        T.contains(alice:Text(), "Unknown action")
+    end)
+end
