@@ -1,19 +1,115 @@
 OGP.Entities = OGP.Entities or {}
 local Entities = OGP.Entities
+local Objects = OGP.Objects
+
+-- An Entity is an object wrapping a GMod entity that is not a player: a prop, an NPC, anything.
+-- Prop and NPC extend it. Addons extend it with sections and properties:
+--   OGP.Entity:RegisterFacet("ownership", function(entity) return {...} end)
+--   entity:SetProperty("my_addon.price", 10)
+local Entity = OGP.Entity or Objects.NewClass("Entity", OGP.Object)
+OGP.Entity = Entity
 
 local CLASS_PATTERN = "^[%w_]+$"
 local MAX_LIST = 100
 
--- Entities ----------------------------------------------------------------------------------------
+-- True for a valid GMod entity that is neither a player nor the world.
+local function isThing(raw)
+    return IsValid(raw) and not raw:IsPlayer() and not raw:IsWorld()
+end
 
-local function isThing(ent)
-    return IsValid(ent) and not ent:IsPlayer() and not ent:IsWorld()
+local function rawOf(entity)
+    local raw = rawget(entity, "_entity")
+    if not IsValid(raw) then
+        error(string.format("entity #%s has been removed", tostring(rawget(entity, "id"))), 3)
+    end
+    return raw
+end
+
+-- Methods ----------------------------------------------------------------------------------------
+
+function Entity:IsValid() return IsValid(rawget(self, "_entity")) end
+function Entity:GetEntity() return rawOf(self) end
+function Entity:GetIndex() return self.id end
+function Entity:GetClass() return rawOf(self):GetClass() end
+function Entity:GetModel() return rawOf(self):GetModel() or "" end
+function Entity:GetPosition() return rawOf(self):GetPos() end
+function Entity:GetAngles() return rawOf(self):GetAngles() end
+function Entity:GetHealth() return rawOf(self):Health() end
+
+function Entity:SetPosition(position)
+    if not isvector(position) then error("SetPosition expects a Vector", 2) end
+    rawOf(self):SetPos(position)
+end
+
+function Entity:SetAngles(angles)
+    if not isangle(angles) then error("SetAngles expects an Angle", 2) end
+    rawOf(self):SetAngles(angles)
+end
+
+function Entity:SetHealth(health)
+    if type(health) ~= "number" or health ~= health then error("health must be a number", 2) end
+    rawOf(self):SetHealth(math.max(0, math.floor(health)))
+end
+
+-- The tag given when OGP created the entity (it names the creator), or nil.
+function Entity:GetTag() return rawOf(self).OGPTag end
+function Entity:IsSpawnedByOGP() return rawOf(self).OGPSpawned == true end
+
+-- The id of the player who owns it, and that player if connected.
+function Entity:GetOwnerId() return rawOf(self).OGPOwnerId end
+function Entity:GetOwner()
+    local id = rawOf(self).OGPOwnerId
+    return id and OGP.Players.Get(id) or nil
+end
+
+function Entity:Remove()
+    local raw = rawOf(self)
+    raw.OGPObject = nil
+    raw:Remove()
+end
+
+-- A plain table describing the entity.
+function Entity:Describe()
+    local raw = rawOf(self)
+    return {
+        index = self.id,
+        class = raw:GetClass(),
+        model = raw:GetModel() or "",
+        position = raw:GetPos(),
+        health = raw:Health(),
+        spawnedByOGP = raw.OGPSpawned == true,
+        tag = raw.OGPTag,
+        owner = raw.OGPOwnerId,
+    }
+end
+
+-- Wrapping and finding ---------------------------------------------------------------------------
+
+-- The OGP object for a GMod entity: a Player, a Prop, an NPC or an Entity, always the same object for
+-- the same entity. Returns nil for invalid entities and the world.
+function Entities.Wrap(raw)
+    if not IsValid(raw) or raw:IsWorld() then return nil end
+    if raw:IsPlayer() then return OGP.Players.GetByEntity(raw) end
+
+    local existing = raw.OGPObject
+    if existing and rawget(existing, "_entity") == raw then return existing end
+
+    local class = Entity
+    if raw:GetClass() == "prop_physics" and OGP.Prop then class = OGP.Prop
+    elseif raw:IsNPC() and OGP.NPC then class = OGP.NPC end
+
+    local object = class:New({ id = raw:EntIndex(), _entity = raw })
+    raw.OGPObject = object
+    return object
 end
 
 -- Creates an entity.
---   OGP.Entities.Spawn("prop_physics", pos, ang, { model = "...", tag = "my_addon", owner = player })
--- `tag` names whoever created it so it can be listed and removed later; `owner` is a connected Player.
--- Returns the entity, or nil and a message.
+--   local ent, err = OGP.Entities.Spawn("item_healthkit", Vector(0, 0, 0), Angle(0, 0, 0), {
+--       tag = "my_addon",   -- names the creator, for Find and Clear
+--       owner = player,     -- optional, a connected Player
+--       model = "models/...",
+--   })
+-- Returns the object (an Entity, or a Prop / NPC for those classes), or nil and a message.
 function Entities.Spawn(class, pos, ang, opts)
     opts = opts or {}
     if type(class) ~= "string" or not string.match(class, CLASS_PATTERN) then
@@ -22,34 +118,28 @@ function Entities.Spawn(class, pos, ang, opts)
     if not isvector(pos) then return nil, "the position must be a Vector" end
     if ang ~= nil and not isangle(ang) then return nil, "the angles must be an Angle" end
 
-    local ent = ents.Create(class)
-    if not IsValid(ent) then return nil, "unknown entity class '" .. class .. "'" end
+    local raw = ents.Create(class)
+    if not IsValid(raw) then return nil, "unknown entity class '" .. class .. "'" end
 
-    ent:SetPos(pos)
-    ent:SetAngles(ang or Angle(0, 0, 0))
-    if opts.model then ent:SetModel(opts.model) end
-    ent:Spawn()
-    ent:Activate()
+    raw:SetPos(pos)
+    raw:SetAngles(ang or Angle(0, 0, 0))
+    if opts.model then raw:SetModel(opts.model) end
+    raw:Spawn()
+    raw:Activate()
 
-    ent.OGPSpawned = true
-    ent.OGPTag = opts.tag
-    ent.OGPOwnerId = opts.owner and opts.owner.id or nil
-    return ent
+    raw.OGPSpawned = true
+    raw.OGPTag = opts.tag
+    raw.OGPOwnerId = opts.owner and opts.owner.id or nil
+    return Entities.Wrap(raw)
 end
 
-function Entities.Remove(ent)
-    if not isThing(ent) then return false end
-    ent:Remove()
-    return true
-end
-
--- The entity with this index, or nil. Players and the world are never returned.
+-- The entity with this index, or nil. Never a player or the world.
 function Entities.Get(index)
-    local ent = Entity(index)
-    return isThing(ent) and ent or nil
+    local raw = _G.Entity(index) -- the engine's function: the local `Entity` above is OGP's class
+    return isThing(raw) and Entities.Wrap(raw) or nil
 end
 
--- Entities matching a filter (all fields optional):
+-- Entities matching a filter (all fields optional), as a list of objects:
 --   class   exact class name; a trailing * matches a prefix ("npc_*")
 --   spawned only entities created through OGP
 --   tag     only entities created with this tag
@@ -66,17 +156,17 @@ function Entities.Find(filter)
         class = nil
     end
 
-    for _, ent in ipairs(ents.GetAll()) do
-        if isThing(ent)
-            and (not class or ent:GetClass() == class)
-            and (not prefix or string.sub(ent:GetClass(), 1, #prefix) == prefix)
-            and (not filter.spawned or ent.OGPSpawned)
-            and (not filter.tag or ent.OGPTag == filter.tag)
-            and (not filter.owner or ent.OGPOwnerId == filter.owner.id)
-            and (not filter.npc or ent:IsNPC())
-            and (not filter.near or ent:GetPos():Distance(filter.near.pos) <= filter.near.radius)
+    for _, raw in ipairs(ents.GetAll()) do
+        if isThing(raw)
+            and (not class or raw:GetClass() == class)
+            and (not prefix or string.sub(raw:GetClass(), 1, #prefix) == prefix)
+            and (not filter.spawned or raw.OGPSpawned)
+            and (not filter.tag or raw.OGPTag == filter.tag)
+            and (not filter.owner or raw.OGPOwnerId == filter.owner.id)
+            and (not filter.npc or raw:IsNPC())
+            and (not filter.near or raw:GetPos():Distance(filter.near.pos) <= filter.near.radius)
         then
-            found[#found + 1] = ent
+            found[#found + 1] = Entities.Wrap(raw)
             if filter.limit and #found >= filter.limit then break end
         end
     end
@@ -93,46 +183,24 @@ end
 -- Removes every entity matching the filter and returns how many were removed.
 function Entities.Clear(filter)
     local removed = 0
-    for _, ent in ipairs(Entities.Find(filter)) do
-        if Entities.Remove(ent) then removed = removed + 1 end
+    for _, entity in ipairs(Entities.Find(filter)) do
+        entity:Remove()
+        removed = removed + 1
     end
     return removed
 end
 
--- A plain table describing an entity.
-function Entities.Describe(ent)
-    if not isThing(ent) then return nil end
-    return {
-        index = ent:EntIndex(),
-        class = ent:GetClass(),
-        model = ent:GetModel() or "",
-        position = ent:GetPos(),
-        health = ent:Health(),
-        spawnedByOGP = ent.OGPSpawned == true,
-        tag = ent.OGPTag,
-        owner = ent.OGPOwnerId,
-    }
-end
+-- Console (suspended for now) ----------------------------------------------------------------------
 
--- True for a valid entity that is neither a player nor the world.
-Entities.IsEntity = isThing
-
--- "x y z" with whole numbers, for console replies.
-function Entities.FormatVector(v)
-    return string.format("%.0f %.0f %.0f", v.x, v.y, v.z)
-end
-
--- Console -----------------------------------------------------------------------------------------
-
-local function describeLine(ent)
-    local d = Entities.Describe(ent)
-    return string.format("#%-5d %-22s %s%s", d.index, d.class, Entities.FormatVector(d.position), d.spawnedByOGP and "  [OGP]" or "")
+local function describeLine(entity)
+    local d = entity:Describe()
+    return string.format("#%-5d %-22s %s%s", d.index, d.class, Objects.FormatVector(d.position), d.spawnedByOGP and "  [OGP]" or "")
 end
 
 local function listInto(ctx, list)
-    for i, ent in ipairs(list) do
+    for i, entity in ipairs(list) do
         if i > MAX_LIST then ctx.Reply("... and %d more.", #list - MAX_LIST) break end
-        ctx.Reply("%s", describeLine(ent))
+        ctx.Reply("%s", describeLine(entity))
     end
     ctx.Reply("%d found.", #list)
 end
@@ -151,9 +219,9 @@ end
 local function entityArg(ctx, args)
     local index = tonumber(args[1])
     if not index then ctx.Reply("Give an entity index (see 'list').") return nil end
-    local ent = Entities.Get(index)
-    if not ent then ctx.Reply("No entity with index %d.", index) end
-    return ent
+    local entity = Entities.Get(index)
+    if not entity then ctx.Reply("No entity with index %d.", index) end
+    return entity
 end
 
 local function owner(ctx)
@@ -167,6 +235,7 @@ Entities._console = {
 
 OGP.Commands.Register("ogp_entity", {
     help = "List, inspect, spawn and remove entities",
+    suspended = true,
     subcommands = {
         list = {
             help = "List entities", usage = "[class | npc_*] [spawned]",
@@ -181,12 +250,12 @@ OGP.Commands.Register("ogp_entity", {
         info = {
             help = "Describe one entity", usage = "<index>",
             run = function(ctx, args)
-                local ent = entityArg(ctx, args)
-                if not ent then return end
-                local d = Entities.Describe(ent)
+                local entity = entityArg(ctx, args)
+                if not entity then return end
+                local d = entity:Describe()
                 ctx.Reply("#%d %s", d.index, d.class)
                 ctx.Reply("  model %s", d.model ~= "" and d.model or "-")
-                ctx.Reply("  position %s, health %d", Entities.FormatVector(d.position), d.health)
+                ctx.Reply("  position %s, health %d", Objects.FormatVector(d.position), d.health)
                 ctx.Reply("  created through OGP: %s%s", d.spawnedByOGP and "yes" or "no", d.tag and (" (tag " .. d.tag .. ")") or "")
             end,
         },
@@ -196,15 +265,15 @@ OGP.Commands.Register("ogp_entity", {
                 if not args[1] then ctx.Reply("Usage: ogp_entity spawn <class> [x y z]") return end
                 local pos = position(ctx, args, 2)
                 if not pos then return end
-                local ent, err = Entities.Spawn(args[1], pos, nil, { tag = "console", owner = owner(ctx) })
-                ctx.Reply(ent and "Created %s." or "Could not create it: %s", ent and describeLine(ent) or err)
+                local entity, err = Entities.Spawn(args[1], pos, nil, { tag = "console", owner = owner(ctx) })
+                ctx.Reply(entity and "Created %s." or "Could not create it: %s", entity and describeLine(entity) or err)
             end,
         },
         remove = {
             help = "Remove an entity", usage = "<index>",
             run = function(ctx, args)
-                local ent = entityArg(ctx, args)
-                if ent then Entities.Remove(ent) ctx.Reply("Removed.") end
+                local entity = entityArg(ctx, args)
+                if entity then entity:Remove() ctx.Reply("Removed.") end
             end,
         },
         clear = {

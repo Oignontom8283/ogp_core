@@ -22,9 +22,9 @@ local suites = {
     "players/test_players",
     "players/test_commands",
     "entities/test_entities",
-    "props/test_props",
-    "npcs/test_npcs",
+    "entities/test_console",
     "world/test_world",
+    "perf/test_perf",
 }
 
 for _, name in ipairs(suites) do

@@ -234,6 +234,7 @@ local function newRealm(world, isServer, name)
     function env.ErrorNoHalt(...) r.output[#r.output + 1] = table.concat({ ... }) end
     function env.IsValid(o) return type(o) == "table" and o.IsValid ~= nil and o:IsValid() end
     function env.SysTime() return world.time end
+    function env.CurTime() return world.time end
     function env.IsFirstTimePredicted() return r.state.firstTime end
     function env.AddCSLuaFile(path) r.sentToClient[path or "<self>"] = true end
     function env.LocalPlayer() return r.localPlayer end
@@ -365,7 +366,8 @@ local function newRealm(world, isServer, name)
         world.cleanups = world.cleanups + 1
         for i = #world.entities, 1, -1 do world.entities[i].valid = false; world.entities[i] = nil end
     end
-    env.engine = { ActiveGamemode = function() return "ogp_test_mode" end }
+    env.engine = { ActiveGamemode = function() return "ogp_test_mode" end, TickInterval = function() return 0.015 end }
+    function env.ents.GetCount() return #world.entities end
 
     -- Network: writes are recorded, delivery happens in world:Flush().
     local current, reading

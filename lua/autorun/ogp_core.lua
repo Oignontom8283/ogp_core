@@ -26,6 +26,7 @@ local MODULES = {
     "props",
     "npcs",
     "world",
+    "perf",
 }
 
 local function loadFile(path)
