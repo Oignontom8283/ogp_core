@@ -236,4 +236,35 @@ return function(T, Mock, root)
         alice:Press(alice.env.KEY_I)
         T.eq(table.concat(who, ","), "bob,alice")
     end)
+
+    T.test("code can trigger the server side of a key for a player, as a bot or a test would", function()
+        local world, server, sKeys = setup()
+        local presses, releases = 0, 0
+        sKeys.Register("shop.open", {
+            name = "Open shop",
+            OnPress = function() presses = presses + 1 end,
+            OnRelease = function() releases = releases + 1 end,
+        })
+        local alice = join(world, "alice")
+        T.truthy(sKeys.Trigger(alice.localPlayer, "shop.open", true))
+        T.falsy(sKeys.Trigger(alice.localPlayer, "shop.open", true), "already held")
+        T.truthy(sKeys.Trigger(alice.localPlayer, "shop.open", false))
+        T.falsy(sKeys.Trigger(alice.localPlayer, "shop.open", false), "not held")
+        T.eq(presses, 1)
+        T.eq(releases, 1)
+        T.falsy(sKeys.Trigger(alice.localPlayer, "nothing.here", true))
+        T.falsy(sKeys.Trigger(nil, "shop.open", true))
+    end)
+
+    T.test("triggering a key honours CanUse and keys without a server handler", function()
+        local world, _, sKeys = setup()
+        local allowed = false
+        sKeys.Register("shop.open", { name = "Open shop", CanUse = function() return allowed end, OnPress = function() end })
+        sKeys.Register("hud.toggle", { name = "Toggle HUD" })
+        local alice = join(world, "alice")
+        T.falsy(sKeys.Trigger(alice.localPlayer, "shop.open", true))
+        allowed = true
+        T.truthy(sKeys.Trigger(alice.localPlayer, "shop.open", true))
+        T.falsy(sKeys.Trigger(alice.localPlayer, "hud.toggle", true))
+    end)
 end
