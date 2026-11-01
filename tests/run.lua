@@ -1,0 +1,17 @@
+-- Test entry point. The runner must set the global OGP_ROOT to the addon folder
+-- before calling this file.
+
+local root = assert(OGP_ROOT, "OGP_ROOT is not set")
+package.path = root .. "/tests/?.lua;" .. package.path
+
+local T = require("framework")
+local Mock = require("gmod_mock")
+
+local suites = { "test_log" }
+
+for _, name in ipairs(suites) do
+    print(name)
+    dofile(root .. "/tests/" .. name .. ".lua")(T, Mock, root)
+end
+
+return T.run()
