@@ -1,5 +1,9 @@
 -- OGP Core bootstrap: loads the core files in the right realm.
 
+-- Clients download this file and the ones listed below from the server: the addon only has to be
+-- installed on the server, not on the Workshop.
+if SERVER then AddCSLuaFile() end
+
 OGP = OGP or {}
 OGP.Version = "0.1.0"
 

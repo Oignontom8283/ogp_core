@@ -149,7 +149,7 @@ local function newRealm(world, isServer, name)
     function env.IsValid(o) return type(o) == "table" and o.IsValid ~= nil and o:IsValid() end
     function env.SysTime() return world.time end
     function env.IsFirstTimePredicted() return r.state.firstTime end
-    function env.AddCSLuaFile(path) r.sentToClient[path] = true end
+    function env.AddCSLuaFile(path) r.sentToClient[path or "<self>"] = true end
     function env.LocalPlayer() return r.localPlayer end
 
     function env.include(path)
