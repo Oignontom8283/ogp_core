@@ -23,6 +23,9 @@ local function idOf(ply)
     return ply:SteamID64() or ("unknown_" .. ply:EntIndex())
 end
 
+-- The id of a GMod player entity.
+Players.IdOf = idOf
+
 local function dataFile(id)
     return "ogp/players/" .. string.gsub(id, "[^%w_]", "_") .. ".json"
 end
@@ -266,10 +269,10 @@ end)
 -- Console ---------------------------------------------------------------------------------------
 
 local P = OGP.Permissions
-P.Register("ogp.player.list", { description = "List and inspect players", default = "admin" })
-P.Register("ogp.player.manage", { description = "Heal, kill, teleport or freeze players", default = "admin" })
-P.Register("ogp.player.weapons", { description = "Give or remove players' weapons", default = "superadmin" })
-P.Register("ogp.player.data", { description = "Read and write stored player data", default = "superadmin" })
+P.Register("ogp.player.list", { description = "List and inspect players" })
+P.Register("ogp.player.manage", { description = "Heal, kill, teleport or freeze players" })
+P.Register("ogp.player.weapons", { description = "Give or remove players' weapons" })
+P.Register("ogp.player.data", { description = "Read and write stored player data" })
 
 local function targets(ctx, query, many)
     if not query then ctx.Reply("Give a player: a name, an id, @me or @all.") return nil end

@@ -94,11 +94,16 @@ return function(T, Mock, root)
         user:Boot()
         user:Command("ogp_prop", "spawn", "models/props_c17/oildrum001.mdl", "0", "0", "0")
         T.contains(user:Text(), "(ogp.entity.spawn)")
-        user.localPlayer.admin = true
+        env.OGP.Permissions.Grant(user.localPlayer:SteamID64(), "ogp.entity.spawn")
         user:Command("ogp_prop", "spawn", "models/props_c17/oildrum001.mdl", "0", "0", "0")
         T.eq(#env.OGP.Props.Find(), 1)
         user:Command("ogp_entity", "spawn", "item_healthkit", "0", "0", "0")
         T.contains(user:Text(), "(ogp.entity.spawn_any)")
+        T.eq(env.OGP.Entities.Count({ class = "item_healthkit" }), 0)
+
+        user.localPlayer.host = true
+        user:Command("ogp_entity", "spawn", "item_healthkit", "0", "0", "0")
+        T.eq(env.OGP.Entities.Count({ class = "item_healthkit" }), 1)
     end)
 
     T.test("listing is capped and can be limited to what OGP created", function()

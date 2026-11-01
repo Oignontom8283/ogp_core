@@ -37,7 +37,7 @@ return function(T, Mock, root)
 
         local alice = world:NewClient("alice")
         alice:Boot()
-        alice.localPlayer.admin = true
+        alice.localPlayer.host = true
         alice.localPlayer.eyeHit = env.Vector(100, 200, 0)
         alice:Command("ogp_prop", "spawn", "models/props_c17/oildrum001.mdl", "freeze")
         local prop = env.OGP.Props.Find()[1]

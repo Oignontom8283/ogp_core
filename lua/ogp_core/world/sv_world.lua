@@ -42,8 +42,8 @@ function World.Announce(message)
 end
 
 local P = OGP.Permissions
-P.Register("ogp.world.info", { description = "See server and map information", default = "admin" })
-P.Register("ogp.world.manage", { description = "Change gravity, clean up the map, announce", default = "admin" })
+P.Register("ogp.world.info", { description = "See server and map information" })
+P.Register("ogp.world.manage", { description = "Change gravity, clean up the map, announce" })
 
 OGP.Commands.Register("ogp_world", {
     help = "Inspect and manage the map",

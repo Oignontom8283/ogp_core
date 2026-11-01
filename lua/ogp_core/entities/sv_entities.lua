@@ -120,10 +120,10 @@ Entities.IsEntity = isThing
 -- Console -----------------------------------------------------------------------------------------
 
 local P = OGP.Permissions
-P.Register("ogp.entity.list", { description = "List and inspect entities", default = "admin" })
-P.Register("ogp.entity.spawn", { description = "Spawn entities, props and NPCs", default = "admin" })
-P.Register("ogp.entity.remove", { description = "Remove entities", default = "admin" })
-P.Register("ogp.entity.spawn_any", { description = "Spawn any entity class", default = "superadmin" })
+P.Register("ogp.entity.list", { description = "List and inspect entities" })
+P.Register("ogp.entity.spawn", { description = "Spawn entities, props and NPCs" })
+P.Register("ogp.entity.remove", { description = "Remove entities" })
+P.Register("ogp.entity.spawn_any", { description = "Spawn any entity class" })
 
 local function describeLine(ent)
     local d = Entities.Describe(ent)
