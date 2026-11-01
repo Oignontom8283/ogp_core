@@ -103,11 +103,91 @@ do
     for i = 0, 9 do KEY_NAMES[tostring(i)] = 1 + i end
 end
 
+local VecMT = {}
+VecMT.__index = VecMT
+local function Vector(x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VecMT) end
+VecMT.__add = function(a, b) return Vector(a.x + b.x, a.y + b.y, a.z + b.z) end
+VecMT.__sub = function(a, b) return Vector(a.x - b.x, a.y - b.y, a.z - b.z) end
+VecMT.__mul = function(a, b) return Vector(a.x * b, a.y * b, a.z * b) end
+VecMT.__eq = function(a, b) return a.x == b.x and a.y == b.y and a.z == b.z end
+VecMT.__tostring = function(a) return string.format("%g %g %g", a.x, a.y, a.z) end
+function VecMT:Distance(o) local d = self - o return math.sqrt(d.x ^ 2 + d.y ^ 2 + d.z ^ 2) end
+
+local AngMT = {}
+AngMT.__index = AngMT
+local function Angle(p, y, r) return setmetatable({ p = p or 0, y = y or 0, r = r or 0 }, AngMT) end
+AngMT.__tostring = function(a) return string.format("%g %g %g", a.p, a.y, a.r) end
+
+local function newEntity(world, class)
+    local e = { class = class, valid = true, pos = Vector(), ang = Angle(), model = "", health = 100, maxHealth = 100, weapons = {} }
+    world.nextIndex = world.nextIndex + 1
+    e.index = world.nextIndex
+    function e:IsValid() return self.valid end
+    function e:IsPlayer() return false end
+    function e:IsNPC() return string.sub(self.class, 1, 4) == "npc_" end
+    function e:IsWorld() return false end
+    function e:GetClass() return self.class end
+    function e:EntIndex() return self.index end
+    function e:SetPos(v) self.pos = v end
+    function e:GetPos() return self.pos end
+    function e:SetAngles(a) self.ang = a end
+    function e:GetAngles() return self.ang end
+    function e:SetModel(m) self.model = m end
+    function e:GetModel() return self.model end
+    function e:Health() return self.health end
+    function e:SetHealth(h) self.health = h end
+    function e:GetMaxHealth() return self.maxHealth end
+    function e:SetMaxHealth(h) self.maxHealth = h end
+    function e:Give(weapon) self.weapons[#self.weapons + 1] = weapon end
+    function e:Activate() self.activated = true end
+    function e:Spawn() self.spawned = true; world.entities[#world.entities + 1] = self end
+    function e:Remove()
+        self.valid = false
+        for i, other in ipairs(world.entities) do
+            if other == self then table.remove(world.entities, i) break end
+        end
+    end
+    local phys = { motion = true, valid = true }
+    function phys:IsValid() return self.valid end
+    function phys:EnableMotion(b) self.motion = b end
+    function phys:IsMotionEnabled() return self.motion end
+    function phys:Wake() self.awake = true end
+    function e:GetPhysicsObject() return phys end
+    return e
+end
+
 local function newPlayer(name)
     local p = { name = name, valid = true, typing = false }
     function p:IsValid() return self.valid end
     function p:IsTyping() return self.typing end
     function p:Nick() return self.name end
+    p.health, p.maxHealth, p.armor, p.alive, p.frozen, p.weapons = 100, 100, 0, true, false, {}
+    p.pos, p.ang, p.eyeHit = Vector(0, 0, 0), Angle(), Vector(100, 0, 0)
+    p.steamid64 = "76561198" .. string.format("%09d", #name * 1111 + string.byte(name, 1))
+    function p:IsPlayer() return true end
+    function p:IsNPC() return false end
+    function p:IsWorld() return false end
+    function p:IsBot() return self.bot == true end
+    function p:SteamID64() return self.steamid64 end
+    function p:EntIndex() return self.index or 1 end
+    function p:GetClass() return "player" end
+    function p:Alive() return self.alive end
+    function p:Health() return self.health end
+    function p:SetHealth(h) self.health = h end
+    function p:GetMaxHealth() return self.maxHealth end
+    function p:Armor() return self.armor end
+    function p:SetArmor(a) self.armor = a end
+    function p:GetPos() return self.pos end
+    function p:SetPos(v) self.pos = v end
+    function p:Kill() self.alive, self.health = false, 0 end
+    function p:Spawn() self.alive, self.health = true, self.maxHealth end
+    function p:Freeze(b) self.frozen = b end
+    function p:IsFrozen() return self.frozen end
+    function p:Give(weapon) self.weapons[#self.weapons + 1] = { GetClass = function() return weapon end } end
+    function p:StripWeapons() self.weapons = {} end
+    function p:GetWeapons() return self.weapons end
+    function p:GetEyeTrace() return { Hit = true, HitPos = self.eyeHit } end
+    function p:ChatPrint(msg) if self.realm then table.insert(self.realm.output, "[chat] " .. msg) end end
     function p:PrintMessage(_, msg)
         if self.realm then table.insert(self.realm.output, (msg:gsub("\n$", ""))) end
     end
@@ -222,6 +302,53 @@ local function newRealm(world, isServer, name)
         end,
     }
 
+    env.Vector, env.Angle = Vector, Angle
+    function env.isvector(v) return getmetatable(v) == VecMT end
+    function env.isangle(v) return getmetatable(v) == AngMT end
+    env.NULL = { IsValid = function() return false end }
+
+    env.ents = {}
+    function env.ents.Create(class)
+        if not world.validClasses[class] then return env.NULL end
+        return newEntity(world, class)
+    end
+    function env.ents.GetAll()
+        local all = {}
+        for _, e in ipairs(world.entities) do all[#all + 1] = e end
+        for _, p in ipairs(world.players) do all[#all + 1] = p end
+        return all
+    end
+    function env.Entity(index)
+        for _, e in ipairs(env.ents.GetAll()) do
+            if e.index == index then return e end
+        end
+        return env.NULL
+    end
+
+    function env.util.IsValidModel(model) return not string.find(model, "invalid", 1, true) end
+    function env.util.PrecacheModel() end
+
+    env.timer = {}
+    function env.timer.Simple(delay, fn) world.timers[#world.timers + 1] = { delay = delay, fn = fn } end
+
+    r.convars = { sv_gravity = "600" }
+    function env.RunConsoleCommand(name, value) r.convars[name] = tostring(value) end
+    function env.GetConVar(name)
+        local value = r.convars[name]
+        if value == nil then return nil end
+        return { GetFloat = function() return tonumber(value) end, GetString = function() return value end }
+    end
+    function env.PrintMessage(_, msg)
+        for _, p in ipairs(world.players) do table.insert(p.realm.output, "[chat] " .. msg) end
+    end
+    env.game.GetMap = function() return "gm_test" end
+    env.game.MaxPlayers = function() return 16 end
+    env.game.CleanUpMap = function()
+        world.cleanups = world.cleanups + 1
+        for i = #world.entities, 1, -1 do world.entities[i].valid = false; world.entities[i] = nil end
+    end
+    env.engine = { ActiveGamemode = function() return "ogp_test_mode" end }
+
     -- Network: writes are recorded, delivery happens in world:Flush().
     local current, reading
     env.net = {}
@@ -281,7 +408,12 @@ local function newRealm(world, isServer, name)
 end
 
 function Mock.NewWorld(root)
-    local world = { root = root, players = {}, queue = {}, time = 0 }
+    local world = {
+        root = root, players = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
+        validClasses = {
+            prop_physics = true, npc_citizen = true, npc_zombie = true, item_healthkit = true,
+        },
+    }
 
     function world:NewServer()
         self.server = newRealm(self, true, "server")
@@ -332,15 +464,24 @@ function Mock.NewWorld(root)
         if receiverRealm.isServer then fn(#msg.data, ply) else fn(#msg.data) end
     end
 
+    function world:RunTimers()
+        local pending = self.timers
+        self.timers = {}
+        for _, timer in ipairs(pending) do timer.fn() end
+        return #pending
+    end
+
     function world:Flush()
         local guard = 0
-        while #self.queue > 0 do
+        while #self.queue > 0 or #self.timers > 0 do
             guard = guard + 1
             assert(guard < 1000, "network loop")
+            if #self.timers > 0 then self:RunTimers() end
+
             local msg = table.remove(self.queue, 1)
-            if msg.to == "server" then
+            if msg and msg.to == "server" then
                 deliver(msg, self.server, msg.from.localPlayer)
-            else
+            elseif msg then
                 local targets = msg.to
                 if targets == "all" then targets = self.players
                 elseif targets.realm then targets = { targets } end
