@@ -1,6 +1,5 @@
 local Keys = OGP.Keys
 
-util.AddNetworkString("ogp_keys_ready")
 util.AddNetworkString("ogp_keys_sync")
 util.AddNetworkString("ogp_key")
 
@@ -8,7 +7,6 @@ local BATCH_SIZE = 32
 local BUCKET_SIZE = 40       -- key events a player can burst
 local BUCKET_REFILL = 20     -- key events per second a player can sustain
 
-Keys._ready = Keys._ready or {} -- players whose client asked for the key list
 Keys._held = Keys._held or {}   -- player -> { [netId] = true } for keys currently held
 local buckets = {}
 
@@ -45,14 +43,12 @@ end
 Keys._OnChanged = function(d)
     local targets = {}
     for _, ply in ipairs(player.GetAll()) do
-        if Keys._ready[ply] then targets[#targets + 1] = ply end
+        if OGP.Net.IsReady(ply) then targets[#targets + 1] = ply end
     end
     if #targets > 0 then sendDefs(targets, { d }) end
 end
 
-net.Receive("ogp_keys_ready", function(_, ply)
-    if not IsValid(ply) or Keys._ready[ply] then return end
-    Keys._ready[ply] = true
+OGP.Net.OnReady("ogp_keys", function(ply)
     sendDefs(ply, sortedDefs())
 end)
 
@@ -109,6 +105,5 @@ hook.Add("PlayerDisconnected", "OGP.Keys", function(ply)
         if d and d.OnRelease then Keys._Call(d, d.OnRelease, ply) end
     end
     Keys._held[ply] = nil
-    Keys._ready[ply] = nil
     buckets[ply] = nil
 end)
