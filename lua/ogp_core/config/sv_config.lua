@@ -2,6 +2,8 @@
 -- people can edit by hand, keeps it in step with the game, and reloads it when it changes.
 --
 --   local Config = OGP.Config.File("my_addon")              -- garrysmod/data/ogp/config/my_addon.txt
+--   -- or, with the text under the header's first line ("<id> - <name>") written by the addon:
+--   local Config = OGP.Config.File("my_addon", { description = "Settings of my addon.\nEdit and save: it reloads." })
 --   Config.Add("barrel_limit", 5, "Barrels a player can have", { category = "spawning/props", min = 1, max = 100, recommendedMax = 20 })
 --   Config.Add("difficulty", "normal", "How hard NPCs are", { enum = { "easy", "normal", "hard" } })
 --   Config.Add("menu_key", OGP.Key.F6, "Key that opens the menu", { type = "key" })
@@ -80,9 +82,23 @@ local function loadDocument(state)
     end
 end
 
+-- The comment lines at the top of the file: "<id> - <name>", then the description of the addon, or the one
+-- the addon gave the file.
+local function headerLines(state)
+    local record = OGP.Addon.Get(state.addon)
+    local name = record and record.name or state.addon
+    local lines = { name ~= state.addon and (state.addon .. " - " .. name) or state.addon }
+
+    local description = state.description or (record and record.description)
+    if description and description ~= "" then
+        for line in string.gmatch(description .. "\n", "(.-)\n") do lines[#lines + 1] = line end
+    end
+    return lines
+end
+
 local function newState(name)
     local state = {
-        name = name, path = FOLDER .. name .. ".txt", entries = {}, order = {}, pending = {}, listeners = {}, scheduled = false,
+        name = name, addon = name, path = FOLDER .. name .. ".txt", entries = {}, order = {}, pending = {}, listeners = {}, scheduled = false,
     }
 
     -- Writes what is waiting: new settings added to the file, changed values patched on their lines.
@@ -100,7 +116,10 @@ local function newState(name)
             for key, value in pairs(mine) do state.entries[key].value = value end
         end
 
-        local changed = false
+        local id = "# " .. state.addon
+        local changed = Toml.SetHeader(state.doc, headerLines(state), function(line)
+            return line == id or string.sub(line, 1, #id + 3) == id .. " - "
+        end)
         for _, entry in ipairs(state.order) do
             local parsed = Toml.Find(state.doc, entry.field.section, entry.key)
             local value = Fields.ToToml(entry.field, entry.value)
@@ -133,6 +152,7 @@ local function stateOf(name)
     if not state then
         state = newState(name)
         Config._files[name] = state
+        schedule(state) -- the header is written (or brought up to date) on the next tick
     end
     return state
 end
@@ -145,11 +165,24 @@ end
 
 -- The configuration file named `name` (lowercase letters, digits, underscores). Asking again for the same name
 -- gives the same file, so an addon can ask for it from several of its own files.
-function Config.File(name)
+function Config.File(name, opts)
     if type(name) ~= "string" or not string.match(name, NAME_PATTERN) then
         error("OGP.Config.File: invalid file name '" .. tostring(name) .. "' (lowercase letters, digits, underscores)", 2)
     end
+    opts = opts or {}
+    if opts.addon ~= nil and (type(opts.addon) ~= "string" or not string.match(opts.addon, NAME_PATTERN)) then
+        error("OGP.Config.File: 'addon' must be the id of the addon this file belongs to", 2)
+    end
+    if opts.description ~= nil and type(opts.description) ~= "string" then
+        error("OGP.Config.File: 'description' must be text", 2)
+    end
+
     local state = stateOf(name)
+    if opts.addon then state.addon = opts.addon end
+    if opts.description ~= nil then
+        state.description = opts.description
+        schedule(state)
+    end
     if state.public then return state.public end
 
     local methods = {}
@@ -217,6 +250,14 @@ function Config.File(name)
         if type(fn) ~= "function" then error("OnChange expects a function", 2) end
         state.listeners[key] = state.listeners[key] or {}
         table.insert(state.listeners[key], fn)
+    end
+
+    -- Sets the text under the first line of the header (the first line is always "<id> - <name>"). Several lines
+    -- are fine. nil goes back to the description given when the addon was declared.
+    function methods.SetDescription(text)
+        if text ~= nil and type(text) ~= "string" then error("SetDescription expects text", 2) end
+        state.description = text
+        schedule(state)
     end
 
     function methods.Path() return state.path end
