@@ -172,6 +172,7 @@ local function newPlayer(name)
     p.pos, p.ang, p.eyeHit = Vector(0, 0, 0), Angle(), Vector(100, 0, 0)
     p.steamid64 = "76561198" .. string.format("%09d", #name * 1111 + string.byte(name, 1))
     function p:IsPlayer() return true end
+    function p:IsListenServerHost() return self.host == true end
     function p:IsMarkedForDeletion() return false end
     function p:IsNPC() return false end
     function p:IsWorld() return false end
@@ -206,7 +207,7 @@ local function newRealm(world, isServer, name)
     local r = {
         world = world, name = name, isServer = isServer,
         hooks = {}, netStrings = {}, receivers = {}, commands = {}, autocomplete = {},
-        files = {}, dirs = {}, output = {}, sentToClient = {},
+        files = {}, dirs = {}, mtimes = {}, output = {}, sentToClient = {},
         state = { firstTime = true, gameUI = false, console = false, keyboardFocus = nil },
         ip = "127.0.0.1:27015",
     }
@@ -302,7 +303,11 @@ local function newRealm(world, isServer, name)
         local dir = path:match("^(.*)/[^/]+$")
         if dir and not r.dirs[dir] then return end
         r.files[path] = content
+        r.mtimes[path] = (r.mtimes[path] or 0) + 1
     end
+    function env.file.Time(path) return r.mtimes[path] or 0 end
+    function env.file.Size(path) return r.files[path] and #r.files[path] or 0 end
+    function env.file.Delete(path) r.files[path] = nil; r.mtimes[path] = nil end
 
     env.game = { GetIPAddress = function() return r.ip end }
     env.player = { GetAll = function() return world.players end }
@@ -431,6 +436,11 @@ local function newRealm(world, isServer, name)
         self:Load()
         self:Run("InitPostEntity")
         world:Flush()
+    end
+    -- Changes a file as someone editing it by hand would.
+    function r:EditFile(path, text)
+        self.files[path] = text
+        self.mtimes[path] = (self.mtimes[path] or 0) + 1
     end
     -- Runs a command as the server console would.
     function r:Command(cmd, ...)

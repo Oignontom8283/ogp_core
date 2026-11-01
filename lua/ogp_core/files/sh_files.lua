@@ -22,6 +22,13 @@ local function load(path, format)
     return nil
 end
 
+-- Writes a text file under data/, creating its folders. Returns true if the file exists afterwards.
+function Files.WriteText(path, text)
+    ensureFolders(path)
+    file.Write(path, text)
+    return file.Exists(path, "DATA")
+end
+
 -- Reads a JSON file under data/ whose "format" field must equal `format`. A missing file returns
 -- nil quietly. A damaged one is reported and the last good copy (written by WriteJSON) is used.
 function Files.ReadJSON(path, format)

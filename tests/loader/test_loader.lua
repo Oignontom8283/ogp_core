@@ -4,7 +4,7 @@ return function(T, Mock, root)
         local server = world:NewServer()
         server:Load()
 
-        local modules = { "log", "net", "files", "objects", "addon", "commands", "keys", "players", "actions", "entities", "props", "npcs", "world", "perf" }
+        local modules = { "log", "net", "files", "objects", "addon", "commands", "keys", "players", "actions", "entities", "props", "npcs", "world", "config", "perf" }
         local sent = 0
         for _, module in ipairs(modules) do
             T.truthy(server.sentToClient["ogp_core/" .. module .. "/module.lua"], module .. "/module.lua")
