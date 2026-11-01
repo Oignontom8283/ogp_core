@@ -186,4 +186,21 @@ return function(T, Mock, root)
         T.raises(function() npc:SetMaxHealth(0) end, "positive number")
         T.raises(function() npc:Give("../x") end, "weapon class")
     end)
+
+    T.test("an entity removed during the tick is already gone for OGP, though the engine still lists it", function()
+        local world, _, env = setup()
+        world.deferRemoval = true
+        local E = env.OGP.Entities
+        local a = E.Spawn("prop_physics", origin(env), nil, { tag = "t" })
+        E.Spawn("npc_zombie", origin(env), nil, { tag = "t" })
+        T.eq(E.Clear({ spawned = true, tag = "t" }), 2)
+        T.eq(#world.entities, 2, "the engine has not removed them yet")
+        T.eq(E.Count(), 0)
+        T.eq(#env.OGP.Props.Find(), 0)
+        T.eq(#env.OGP.NPCs.Find(), 0)
+        T.falsy(a:IsValid())
+        T.raises(function() a:GetPosition() end, "has been removed")
+        world:EndTick()
+        T.eq(#world.entities, 0)
+    end)
 end

@@ -12,14 +12,20 @@ OGP.Entity = Entity
 local CLASS_PATTERN = "^[%w_]+$"
 local MAX_LIST = 100
 
--- True for a valid GMod entity that is neither a player nor the world.
+-- Entity:Remove() only takes effect at the end of the tick: until then the engine still reports the
+-- entity as valid, but IsMarkedForDeletion is true. OGP treats such an entity as already gone.
+local function isGone(raw)
+    return not IsValid(raw) or raw:IsMarkedForDeletion()
+end
+
+-- True for an entity that still exists and is neither a player nor the world.
 local function isThing(raw)
-    return IsValid(raw) and not raw:IsPlayer() and not raw:IsWorld()
+    return not isGone(raw) and not raw:IsPlayer() and not raw:IsWorld()
 end
 
 local function rawOf(entity)
     local raw = rawget(entity, "_entity")
-    if not IsValid(raw) then
+    if isGone(raw) then
         error(string.format("entity #%s has been removed", tostring(rawget(entity, "id"))), 3)
     end
     return raw
@@ -27,7 +33,7 @@ end
 
 -- Methods ----------------------------------------------------------------------------------------
 
-function Entity:IsValid() return IsValid(rawget(self, "_entity")) end
+function Entity:IsValid() return not isGone(rawget(self, "_entity")) end
 function Entity:GetEntity() return rawOf(self) end
 function Entity:GetIndex() return self.id end
 function Entity:GetClass() return rawOf(self):GetClass() end
@@ -88,7 +94,7 @@ end
 -- The OGP object for a GMod entity: a Player, a Prop, an NPC or an Entity, always the same object for
 -- the same entity. Returns nil for invalid entities and the world.
 function Entities.Wrap(raw)
-    if not IsValid(raw) or raw:IsWorld() then return nil end
+    if isGone(raw) or raw:IsWorld() then return nil end
     if raw:IsPlayer() then return OGP.Players.GetByEntity(raw) end
 
     local existing = raw.OGPObject

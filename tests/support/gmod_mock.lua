@@ -141,7 +141,14 @@ local function newEntity(world, class)
     function e:Give(weapon) self.weapons[#self.weapons + 1] = weapon end
     function e:Activate() self.activated = true end
     function e:Spawn() self.spawned = true; world.entities[#world.entities + 1] = self end
+    function e:IsMarkedForDeletion() return self.killme == true end
+    -- Like the engine, removal can be deferred to the end of the tick (world:EndTick()).
     function e:Remove()
+        if world.deferRemoval then
+            self.killme = true
+            world.pendingRemovals[#world.pendingRemovals + 1] = self
+            return
+        end
         self.valid = false
         for i, other in ipairs(world.entities) do
             if other == self then table.remove(world.entities, i) break end
@@ -165,6 +172,7 @@ local function newPlayer(name)
     p.pos, p.ang, p.eyeHit = Vector(0, 0, 0), Angle(), Vector(100, 0, 0)
     p.steamid64 = "76561198" .. string.format("%09d", #name * 1111 + string.byte(name, 1))
     function p:IsPlayer() return true end
+    function p:IsMarkedForDeletion() return false end
     function p:IsNPC() return false end
     function p:IsWorld() return false end
     function p:IsBot() return self.bot == true end
@@ -440,7 +448,7 @@ end
 
 function Mock.NewWorld(root)
     local world = {
-        root = root, roots = { root }, addons = {}, players = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
+        root = root, roots = { root }, addons = {}, players = {}, pendingRemovals = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
         validClasses = {
             prop_physics = true, npc_citizen = true, npc_zombie = true, item_healthkit = true,
         },
@@ -504,6 +512,18 @@ function Mock.NewWorld(root)
         if not fn then return end
         receiverRealm.beginReading(msg.data)
         if receiverRealm.isServer then fn(#msg.data, ply) else fn(#msg.data) end
+    end
+
+    -- The end of a server tick: entities removed during it really go.
+    function world:EndTick()
+        local pending = self.pendingRemovals
+        self.pendingRemovals = {}
+        for _, e in ipairs(pending) do
+            e.valid = false
+            for i, other in ipairs(self.entities) do
+                if other == e then table.remove(self.entities, i) break end
+            end
+        end
     end
 
     function world:RunTimers()
