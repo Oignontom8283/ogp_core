@@ -1,12 +1,18 @@
 OGP.Players = OGP.Players or {}
 local Players = OGP.Players
+local Objects = OGP.Objects
 
 local DATA_FORMAT = 1
 local DATA_KEY_PATTERN = "^[a-z][a-z0-9_]*%.[a-z0-9_.]+$"
 
-local RecordMethods = {} -- available for every player, connected or not
-local PlayerMethods = {} -- only for connected players
-local facets = {}        -- name -> { factory = function(player), onlineOnly = bool }
+-- PlayerRecord is anyone known by id, connected or not. Player is a PlayerRecord who is connected right
+-- now: it adds what needs a body in the world (kill, teleport...). Both can be extended by addons:
+--   OGP.PlayerRecord:RegisterFacet("coins", function(player) return {...} end)  -- everyone
+--   OGP.Player:RegisterFacet("loadout", function(player) return {...} end)      -- connected players
+-- and both have properties (GetProperty / SetProperty) and stored data (GetData / SetData).
+local PlayerRecord = OGP.PlayerRecord or Objects.NewClass("PlayerRecord", OGP.Object)
+local Player = OGP.Player or Objects.NewClass("Player", PlayerRecord)
+OGP.PlayerRecord, OGP.Player = PlayerRecord, Player
 
 Players._online = {}     -- id -> Player (connected)
 Players._offline = {}    -- id -> PlayerRecord (not connected)
@@ -14,66 +20,28 @@ local dataCache = {}     -- id -> data table, while loaded
 
 -- Identity ---------------------------------------------------------------------------------------
 
--- A player's id is their SteamID64 as a string (never a number: it does not fit in one). Bots,
--- which have none, get "bot_<name>".
+-- A player's id is their SteamID64 as a string (never a number: it does not fit in one). Bots, which
+-- have none, get "bot_<name>".
 local function idOf(ply)
     if ply:IsBot() then
         return "bot_" .. string.lower((string.gsub(ply:Nick(), "[^%w]", "_")))
     end
     return ply:SteamID64() or ("unknown_" .. ply:EntIndex())
 end
-
--- The id of a GMod player entity.
 Players.IdOf = idOf
 
 local function dataFile(id)
     return "ogp/players/" .. string.gsub(id, "[^%w_]", "_") .. ".json"
 end
 
--- Classes ----------------------------------------------------------------------------------------
--- PlayerRecord is anyone known by id, connected or not. Player is a PlayerRecord who is connected
--- right now: it adds what needs a body in the world (kill, teleport...). Addons add their own
--- sections with RegisterFacet instead of adding methods, so names never collide.
-
-local function lookup(self, key, isPlayer)
-    if isPlayer then
-        local method = PlayerMethods[key]
-        if method ~= nil then return method end
+-- An offline record that is asked for something only a connected player has says so clearly.
+PlayerRecord._missing = function(self, key)
+    if self:IsA(Player) then return nil end
+    local message = string.format("'%s' needs a connected player, but %s is not connected", key, rawget(self, "id"))
+    if Objects.HasFacet(Player, key) then error(message, 2) end
+    if Objects.HasMethod(Player, key) then
+        return function() error(message, 2) end
     end
-    local method = RecordMethods[key]
-    if method ~= nil then return method end
-
-    local facet = facets[key]
-    if facet and (isPlayer or not facet.onlineOnly) then
-        local cache = rawget(self, "_facets")
-        if cache[key] == nil then cache[key] = facet.factory(self) end
-        return cache[key]
-    end
-
-    if not isPlayer then
-        if facet then
-            error(string.format("'%s' needs a connected player, but %s is not connected", key, rawget(self, "id")), 2)
-        elseif PlayerMethods[key] ~= nil then
-            return function(me)
-                error(string.format("'%s' needs a connected player, but %s is not connected", key, rawget(me, "id")), 2)
-            end
-        end
-    end
-end
-
-local RecordMT = { __index = function(self, key) return lookup(self, key, false) end }
-local PlayerMT = { __index = function(self, key) return lookup(self, key, true) end }
-
-local function newRecord(id)
-    return setmetatable({ id = id, _facets = {} }, RecordMT)
-end
-
-local function entityOf(player)
-    local ent = rawget(player, "_entity")
-    if not IsValid(ent) then
-        error(string.format("player %s has disconnected", rawget(player, "id")), 3)
-    end
-    return ent
 end
 
 -- Lookup -----------------------------------------------------------------------------------------
@@ -86,7 +54,7 @@ function Players.GetByEntity(ply)
     local existing = Players._online[id]
     if existing and rawget(existing, "_entity") == ply then return existing end
 
-    local player = setmetatable({ id = id, _entity = ply, _facets = {} }, PlayerMT)
+    local player = Player:New({ id = id, _entity = ply })
     Players._online[id] = player
     Players._offline[id] = nil
     return player
@@ -114,7 +82,7 @@ function Players.GetRecord(id)
     if type(id) ~= "string" or id == "" then error("OGP.Players.GetRecord: expected a player id string", 2) end
     local online = Players.Get(id)
     if online then return online end
-    Players._offline[id] = Players._offline[id] or newRecord(id)
+    Players._offline[id] = Players._offline[id] or PlayerRecord:New({ id = id })
     return Players._offline[id]
 end
 
@@ -136,24 +104,10 @@ function Players.Find(query, caller)
     return found
 end
 
--- Adds a section to every player: Players.RegisterFacet("inventory", function(player) return {...} end)
--- then player.inventory:Give(...). The factory runs once per player, on first use. With
--- `onlineOnly`, the section exists only for connected players.
-function Players.RegisterFacet(name, factory, opts)
-    if type(name) ~= "string" or not string.match(name, "^[a-z][a-z0-9_]*$") then
-        error("OGP.Players.RegisterFacet: invalid name '" .. tostring(name) .. "'", 2)
-    end
-    if RecordMethods[name] ~= nil or PlayerMethods[name] ~= nil or name == "id" then
-        error("OGP.Players.RegisterFacet: '" .. name .. "' is already a player method", 2)
-    end
-    if type(factory) ~= "function" then error("OGP.Players.RegisterFacet: expected a factory function", 2) end
-    facets[name] = { factory = factory, onlineOnly = opts and opts.onlineOnly == true }
-end
+-- Methods of every PlayerRecord ---------------------------------------------------------------------
 
--- Methods for everyone -----------------------------------------------------------------------
-
-function RecordMethods:GetId() return self.id end
-function RecordMethods:IsOnline() return false end
+function PlayerRecord:GetId() return self.id end
+function PlayerRecord:IsOnline() return false end
 
 local function loadData(id)
     if dataCache[id] then return dataCache[id] end
@@ -162,30 +116,29 @@ local function loadData(id)
     return dataCache[id]
 end
 
-local function later(fn)
-    timer.Simple(0, fn)
+local function checkDataKey(key)
+    if type(key) ~= "string" or not string.match(key, DATA_KEY_PATTERN) then
+        error("player data keys look like '<addon>.<name>', got '" .. tostring(key) .. "'", 3)
+    end
 end
 
--- Stored values belong to the addon that names them: "my_addon.some_key". Reading and writing are
--- asynchronous so that a database can replace the files later; the callback receives (ok, value).
-function RecordMethods:GetData(key, callback)
-    if type(key) ~= "string" or not string.match(key, DATA_KEY_PATTERN) then
-        error("player data keys look like '<addon>.<name>', got '" .. tostring(key) .. "'", 2)
-    end
+-- Stored data survives the player leaving and the server restarting. Keys are "<addon>.<name>"; values
+-- are strings, numbers, booleans or tables. Reading and writing are asynchronous so that a database
+-- can replace the files later: the callback receives (ok, value) on the next tick.
+function PlayerRecord:GetData(key, callback)
+    checkDataKey(key)
     local id = self.id
-    later(function() callback(true, loadData(id)[key]) end)
+    timer.Simple(0, function() callback(true, loadData(id)[key]) end)
 end
 
-function RecordMethods:SetData(key, value, callback)
-    if type(key) ~= "string" or not string.match(key, DATA_KEY_PATTERN) then
-        error("player data keys look like '<addon>.<name>', got '" .. tostring(key) .. "'", 2)
-    end
+function PlayerRecord:SetData(key, value, callback)
+    checkDataKey(key)
     local kind = type(value)
     if value ~= nil and kind ~= "string" and kind ~= "number" and kind ~= "boolean" and kind ~= "table" then
         error("player data must be a string, number, boolean or table, got " .. kind, 2)
     end
     local id = self.id
-    later(function()
+    timer.Simple(0, function()
         local data = loadData(id)
         data[key] = value
         local ok = OGP.Files.WriteJSON(dataFile(id), { format = DATA_FORMAT, data = data })
@@ -193,61 +146,69 @@ function RecordMethods:SetData(key, value, callback)
     end)
 end
 
--- Methods for connected players -----------------------------------------------------------------
+-- Methods of connected players ---------------------------------------------------------------------
 
-function PlayerMethods:IsOnline() return IsValid(rawget(self, "_entity")) end
-function PlayerMethods:GetEntity() return entityOf(self) end
-function PlayerMethods:GetName() return entityOf(self):Nick() end
-function PlayerMethods:IsAlive() return entityOf(self):Alive() end
-function PlayerMethods:GetHealth() return entityOf(self):Health() end
-function PlayerMethods:GetArmor() return entityOf(self):Armor() end
-function PlayerMethods:GetPosition() return entityOf(self):GetPos() end
-function PlayerMethods:IsFrozen() return entityOf(self):IsFrozen() end
+local function entityOf(player)
+    local ent = rawget(player, "_entity")
+    if not IsValid(ent) then
+        error(string.format("player %s has disconnected", rawget(player, "id")), 3)
+    end
+    return ent
+end
 
 local function number(value, what)
     if type(value) ~= "number" or value ~= value then error(what .. " must be a number", 3) end
     return value
 end
 
-function PlayerMethods:SetHealth(health)
+function Player:IsOnline() return IsValid(rawget(self, "_entity")) end
+function Player:GetEntity() return entityOf(self) end
+function Player:GetName() return entityOf(self):Nick() end
+function Player:IsAlive() return entityOf(self):Alive() end
+function Player:GetHealth() return entityOf(self):Health() end
+function Player:GetArmor() return entityOf(self):Armor() end
+function Player:GetPosition() return entityOf(self):GetPos() end
+function Player:IsFrozen() return entityOf(self):IsFrozen() end
+
+function Player:SetHealth(health)
     entityOf(self):SetHealth(math.max(1, math.floor(number(health, "health"))))
 end
 
-function PlayerMethods:Heal()
+function Player:Heal()
     local ent = entityOf(self)
     ent:SetHealth(ent:GetMaxHealth())
 end
 
-function PlayerMethods:SetArmor(armor)
+function Player:SetArmor(armor)
     entityOf(self):SetArmor(math.max(0, math.floor(number(armor, "armor"))))
 end
 
-function PlayerMethods:Teleport(position)
+function Player:Teleport(position)
     if not isvector(position) then error("Teleport expects a Vector", 2) end
     entityOf(self):SetPos(position)
 end
 
-function PlayerMethods:Kill() entityOf(self):Kill() end
-function PlayerMethods:Respawn() entityOf(self):Spawn() end
-function PlayerMethods:Freeze(frozen) entityOf(self):Freeze(frozen ~= false) end
+function Player:Kill() entityOf(self):Kill() end
+function Player:Respawn() entityOf(self):Spawn() end
+function Player:Freeze(frozen) entityOf(self):Freeze(frozen ~= false) end
 
-function PlayerMethods:Give(weapon)
+function Player:Give(weapon)
     if type(weapon) ~= "string" or not string.match(weapon, "^[%w_]+$") then
         error("Give expects a weapon class name", 2)
     end
     entityOf(self):Give(weapon)
 end
 
-function PlayerMethods:StripWeapons() entityOf(self):StripWeapons() end
+function Player:StripWeapons() entityOf(self):StripWeapons() end
 
-function PlayerMethods:GetWeapons()
+function Player:GetWeapons()
     local classes = {}
     for _, weapon in ipairs(entityOf(self):GetWeapons()) do classes[#classes + 1] = weapon:GetClass() end
     return classes
 end
 
 -- Shows a message in the player's chat.
-function PlayerMethods:Notify(message)
+function Player:Notify(message)
     entityOf(self):ChatPrint(tostring(message))
 end
 
@@ -267,6 +228,20 @@ hook.Add("PlayerDisconnected", "OGP.Players", function(ply)
 end)
 
 -- Console ---------------------------------------------------------------------------------------
+
+-- Information about yourself: the only player command available for now.
+OGP.Commands.Register("ogp_me", {
+    help = "Show information about yourself",
+    run = function(ctx)
+        if not ctx.ply then ctx.Reply("Run this from a player's console.") return end
+        local me = Players.GetByEntity(ctx.ply)
+        ctx.Reply("%s (%s)", me:GetName(), me.id)
+        ctx.Reply("  health %d, armor %d, %s, %s", me:GetHealth(), me:GetArmor(), me:IsAlive() and "alive" or "dead", me:IsFrozen() and "frozen" or "free")
+        ctx.Reply("  position %s", Objects.FormatVector(me:GetPosition()))
+        local weapons = me:GetWeapons()
+        ctx.Reply("  weapons: %s", #weapons > 0 and table.concat(weapons, ", ") or "none")
+    end,
+})
 
 local function targets(ctx, query, many)
     if not query then ctx.Reply("Give a player: a name, an id, @me or @all.") return nil end
@@ -291,8 +266,10 @@ local function parseNumber(ctx, text, what)
     return value
 end
 
+-- Suspended for now: the world API is tested on a real server through the test addon's keys.
 OGP.Commands.Register("ogp_player", {
     help = "Inspect and manage players",
+    suspended = true,
     subcommands = {
         list = {
             help = "List the connected players",
@@ -310,7 +287,7 @@ OGP.Commands.Register("ogp_player", {
                 local p = found[1]
                 ctx.Reply("%s (%s)", p:GetName(), p.id)
                 ctx.Reply("  health %d, armor %d, %s, %s", p:GetHealth(), p:GetArmor(), p:IsAlive() and "alive" or "dead", p:IsFrozen() and "frozen" or "free")
-                ctx.Reply("  position %s", OGP.Entities.FormatVector(p:GetPosition()))
+                ctx.Reply("  position %s", Objects.FormatVector(p:GetPosition()))
                 ctx.Reply("  weapons: %s", #p:GetWeapons() > 0 and table.concat(p:GetWeapons(), ", ") or "none")
             end,
         },
@@ -356,7 +333,7 @@ OGP.Commands.Register("ogp_player", {
                     destination = other[1]:GetPosition() + Vector(0, 0, 8)
                 end
                 found[1]:Teleport(destination)
-                ctx.Reply("Moved %s to %s.", found[1]:GetName(), OGP.Entities.FormatVector(destination))
+                ctx.Reply("Moved %s to %s.", found[1]:GetName(), Objects.FormatVector(destination))
             end,
         },
         freeze = {

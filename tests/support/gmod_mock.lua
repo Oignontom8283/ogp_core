@@ -425,6 +425,11 @@ local function newRealm(world, isServer, name)
     function r:Command(cmd, ...)
         self.commands[cmd](nil, cmd, { ... })
     end
+    -- Runs a command through the registry as the server console would, even when it is suspended
+    -- and therefore not a console command.
+    function r:Dispatch(cmd, ...)
+        env.OGP.Commands.Dispatch(cmd, nil, { ... })
+    end
     function r:Text() return table.concat(self.output, "\n") end
     function r:ClearOutput() self.output = {} end
 
@@ -466,6 +471,10 @@ function Mock.NewWorld(root)
         function client:Release(code)
             self.env.hook.Run("PlayerButtonUp", self.localPlayer, code)
             world:Flush()
+        end
+        -- Runs a server command for this player through the registry (also works when it is suspended).
+        function client:ServerDispatch(cmd, ...)
+            world.server.env.OGP.Commands.Dispatch(cmd, self.localPlayer, { ... })
         end
         -- A command the client does not know is sent to the server, as the engine does.
         function client:Command(cmd, ...)

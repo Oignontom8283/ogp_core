@@ -150,3 +150,8 @@ function Object:GetProperties()
     for name, value in pairs(self._props) do copy[name] = value end
     return copy
 end
+
+-- "x y z" with whole numbers, for messages.
+function Objects.FormatVector(v)
+    return string.format("%.0f %.0f %.0f", v.x, v.y, v.z)
+end
