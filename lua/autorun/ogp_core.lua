@@ -1,31 +1,35 @@
--- OGP Core bootstrap: loads the core files in the right realm.
+-- OGP Core loader.
+--
+-- The core is a set of modules, one folder each under lua/ogp_core/. A module's module.lua lists its
+-- files in load order; the prefix of a file name says where it runs:
+--   sh_  server and client      sv_  server only      cl_  client only
+-- Clients download the files the server sends, so the addon only has to be installed on the server.
 
--- Clients download this file and the ones listed below from the server: the addon only has to be
--- installed on the server, not on the Workshop.
 if SERVER then AddCSLuaFile() end
 
 OGP = OGP or {}
-OGP.Version = "0.1.0"
+OGP.Version = "0.2.0"
 
 local FOLDER = "ogp_core/"
 
--- Order matters. sh_ = both realms, sv_ = server only, cl_ = client only.
-local FILES = {
-    "sh_log.lua",
-    "sh_net.lua",
-    "sh_addon.lua",
-    "sh_permissions.lua",
-    "sh_commands.lua",
-    "sv_commands.lua",
-    "cl_commands.lua",
-    "sh_keys.lua",
-    "sv_keys.lua",
-    "cl_keys.lua",
+-- Load order: a module can use the ones above it.
+local MODULES = {
+    "log",
+    "net",
+    "files",
+    "addon",
+    "permissions",
+    "commands",
+    "keys",
+    "players",
+    "entities",
+    "props",
+    "npcs",
+    "world",
 }
 
-for _, name in ipairs(FILES) do
-    local path = FOLDER .. name
-    local prefix = string.sub(name, 1, 3)
+local function loadFile(path)
+    local prefix = string.sub(string.match(path, "[^/]+$"), 1, 3)
 
     if prefix == "sv_" then
         if SERVER then include(path) end
@@ -35,5 +39,14 @@ for _, name in ipairs(FILES) do
     else
         if SERVER then AddCSLuaFile(path) end
         include(path)
+    end
+end
+
+for _, module in ipairs(MODULES) do
+    local folder = FOLDER .. module .. "/"
+    if SERVER then AddCSLuaFile(folder .. "module.lua") end
+
+    for _, name in ipairs(include(folder .. "module.lua")) do
+        loadFile(folder .. name)
     end
 end

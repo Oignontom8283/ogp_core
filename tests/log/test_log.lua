@@ -33,7 +33,7 @@ return function(T, Mock, root)
         local world = Mock.NewWorld(root)
         local server = world:NewServer()
         server:Load()
-        T.truthy(server.sentToClient["ogp_core/sh_log.lua"])
+        T.truthy(server.sentToClient["ogp_core/log/sh_log.lua"])
         T.truthy(server.sentToClient["<self>"], "the autorun file itself")
     end)
 end
