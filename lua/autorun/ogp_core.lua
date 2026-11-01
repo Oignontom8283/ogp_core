@@ -27,6 +27,7 @@ local MODULES = {
     "props",
     "npcs",
     "world",
+    "config",
     "perf",
 }
 
