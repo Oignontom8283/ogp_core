@@ -70,13 +70,12 @@ sales = 5
 
     T.test("mistakes are reported with the line number, and the other lines are still read", function()
         local Toml = setup()
-        local doc = Toml.Parse("ok = 1\nbad line\nname = \"open\nnum = 12abc\n[shop\nfine = 2\n")
+        local doc = Toml.Parse("ok = 1\nbad line\nname = \"open\n[shop\nfine = 2\n")
         local messages = {}
         for _, e in ipairs(doc.errors) do messages[e.line] = e.message end
         T.contains(messages[2], "expected 'key = value'")
         T.contains(messages[3], "unterminated string")
-        T.contains(messages[4], "invalid value")
-        T.contains(messages[5], "invalid table header")
+        T.contains(messages[4], "invalid table header")
         T.eq(Toml.Find(doc, "", "ok").value, 1)
         T.eq(Toml.Find(doc, "", "fine").value, 2)
     end)
@@ -90,7 +89,6 @@ sales = 5
         T.contains(errorOf('a = """multi"""'), "multi-line strings")
         T.contains(errorOf("a = {x = 1}"), "inline tables")
         T.contains(errorOf("a = [1,\n2]"), "multi-line arrays")
-        T.contains(errorOf("a = 1979-05-27"), "dates")
         T.contains(errorOf("[[items]]"), "arrays of tables")
         T.contains(errorOf("a.b = 1"), "invalid key")
         T.contains(errorOf('"a" = 1'), "invalid key")
@@ -173,5 +171,31 @@ sales = 5
         local text = Toml.Render(doc)
         T.eq(text, "[a.b]\n# first\nx = 1\n\ny = 2\n\n[c]\nz = 3\n")
         T.eq(#Toml.Parse(text).errors, 0)
+    end)
+
+    T.test("text without quotes is read as text, up to a comment or the end of the line", function()
+        local Toml = setup()
+        local doc = Toml.Parse("a = hard\nb = Hello big world   # note\nc = 12abc\nd = 1979-05-27\ne = F6")
+        T.eq(#doc.errors, 0)
+        T.eq(Toml.Find(doc, "", "a").value, "hard")
+        T.eq(Toml.Find(doc, "", "b").value, "Hello big world")
+        T.eq(Toml.Find(doc, "", "c").value, "12abc")
+        T.eq(Toml.Find(doc, "", "d").value, "1979-05-27")
+        T.truthy(Toml.Find(doc, "", "a").bare)
+        T.falsy(Toml.Find(doc, "", "a").value == nil)
+        T.eq(Toml.Find(doc, "", "b").raw, "Hello big world")
+        local quoted = Toml.Parse('q = "hard"')
+        T.falsy(Toml.Find(quoted, "", "q").bare)
+        T.eq(#Toml.Parse('x = "open').errors, 1, "an opened quote is still a mistake")
+    end)
+
+    T.test("a value can be written without quotes, and only when it reads back the same", function()
+        local Toml = setup()
+        T.eq(Toml.FormatValue(Toml.Bare("hard")), "hard")
+        for _, ok in ipairs({ "hard", "npc_citizen", "Pad5", "a-b", "x.y" }) do T.truthy(Toml.CanBeBare(ok), ok) end
+        for _, no in ipairs({ "", "true", "12", "-3", "0xFF", "inf", "two # three", 'say "x"', " pad", "[a]", "a\nb" }) do T.falsy(Toml.CanBeBare(no), no) end
+        local doc = Toml.Parse("m = easy")
+        Toml.SetValue(doc, Toml.Find(doc, "", "m"), Toml.Bare("hard"))
+        T.eq(Toml.Render(doc), "m = hard\n")
     end)
 end

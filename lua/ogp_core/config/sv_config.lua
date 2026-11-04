@@ -1,7 +1,7 @@
 -- Configuration files: an addon declares its settings in one line each; OGP creates a commented file that
 -- people can edit by hand, keeps it in step with the game, and reloads it when it changes.
 --
---   local Config = OGP.Config.File("my_addon")              -- garrysmod/data/ogp/config/my_addon.txt
+--   local Config = OGP.Config.File("my_addon")              -- garrysmod/data/my_addon/config.txt
 --   -- or, with the text under the header's first line ("<id> - <name>") written by the addon:
 --   local Config = OGP.Config.File("my_addon", { description = "Settings of my addon.\nEdit and save: it reloads." })
 --   Config.Add("barrel_limit", 5, "Barrels a player can have", { category = "spawning/props", min = 1, max = 100, recommendedMax = 20 })
@@ -21,7 +21,7 @@ local Config = OGP.Config
 
 Config._files = Config._files or {}
 
-local FOLDER = "ogp/config/"
+local LEGACY_FOLDER = "ogp/config/" -- where the files were kept before they moved to the addon's own folder
 local NAME_PATTERN = "^[a-z][a-z0-9_]*$"
 local POLL_INTERVAL = 5
 
@@ -63,7 +63,7 @@ end
 local function readEntry(state, entry)
     local parsed = Toml.Find(state.doc, entry.field.section, entry.key)
     if not parsed then return "missing" end
-    local ok, value = Fields.FromToml(entry.field, parsed.value)
+    local ok, value = Fields.FromToml(entry.field, parsed.value, parsed.raw)
     if not ok then
         OGP.Log.Error("%s line %d: '%s' %s (the value stays %s)", state.path, parsed.line, entry.key, value, Fields.Show(entry.field, entry.value))
         return "invalid"
@@ -96,10 +96,22 @@ local function headerLines(state)
     return lines
 end
 
-local function newState(name)
+-- A file used to be garrysmod/data/ogp/config/<name>.txt; it is moved to the addon's folder once.
+local function migrate(state)
+    local legacy = LEGACY_FOLDER .. state.file .. ".txt"
+    if file.Exists(state.path, "DATA") or not file.Exists(legacy, "DATA") then return end
+    if OGP.Files.WriteText(state.path, file.Read(legacy, "DATA") or "") then
+        file.Delete(legacy)
+        OGP.Log.Info("moved %s to %s", legacy, state.path)
+    end
+end
+
+local function newState(name, addon, fileName)
     local state = {
-        name = name, addon = name, path = FOLDER .. name .. ".txt", entries = {}, order = {}, pending = {}, listeners = {}, scheduled = false,
+        name = name, addon = addon, file = fileName, path = addon .. "/" .. (addon == fileName and "config" or fileName) .. ".txt",
+        entries = {}, order = {}, pending = {}, listeners = {}, scheduled = false,
     }
+    migrate(state)
 
     -- Writes what is waiting: new settings added to the file, changed values patched on their lines.
     function state.flush()
@@ -147,11 +159,13 @@ local function newState(name)
     return state
 end
 
-local function stateOf(name)
-    local state = Config._files[name]
+-- Files are known by the id of their addon ("shop"), or "<addon>/<file>" for an addon's other files.
+local function stateOf(fileName, addon)
+    local key = addon == fileName and addon or (addon .. "/" .. fileName)
+    local state = Config._files[key]
     if not state then
-        state = newState(name)
-        Config._files[name] = state
+        state = newState(key, addon, fileName)
+        Config._files[key] = state
         schedule(state) -- the header is written (or brought up to date) on the next tick
     end
     return state
@@ -163,8 +177,9 @@ local function entryOf(state, key)
     return entry
 end
 
--- The configuration file named `name` (lowercase letters, digits, underscores). Asking again for the same name
--- gives the same file, so an addon can ask for it from several of its own files.
+-- The configuration file `name` (lowercase letters, digits, underscores) of an addon, in the addon's own folder of
+-- garrysmod/data: File("shop") is data/shop/config.txt; File("prices", { addon = "shop" }) is data/shop/prices.txt.
+-- Asking again gives the same file, so an addon can ask for it from several of its own files.
 function Config.File(name, opts)
     if type(name) ~= "string" or not string.match(name, NAME_PATTERN) then
         error("OGP.Config.File: invalid file name '" .. tostring(name) .. "' (lowercase letters, digits, underscores)", 2)
@@ -177,8 +192,8 @@ function Config.File(name, opts)
         error("OGP.Config.File: 'description' must be text", 2)
     end
 
-    local state = stateOf(name)
-    if opts.addon then state.addon = opts.addon end
+    local state = stateOf(name, opts.addon or name)
+    name = state.name
     if opts.description ~= nil then
         state.description = opts.description
         schedule(state)
