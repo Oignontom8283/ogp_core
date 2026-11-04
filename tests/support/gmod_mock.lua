@@ -457,8 +457,11 @@ local function newRealm(world, isServer, name)
     return r
 end
 
-function Mock.NewWorld(root)
+-- opts.darkrp = true: the server runs a fake DarkRP (tests/support/fake_darkrp.lua) and players have its methods.
+function Mock.NewWorld(root, opts)
+    opts = opts or {}
     local world = {
+        fakeDarkRP = opts.darkrp == true, notices = {}, law = {},
         root = root, roots = { root }, addons = {}, players = {}, pendingRemovals = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
         validClasses = {
             prop_physics = true, npc_citizen = true, npc_zombie = true, item_healthkit = true,
@@ -474,6 +477,7 @@ function Mock.NewWorld(root)
 
     function world:NewServer()
         self.server = newRealm(self, true, "server")
+        if self.fakeDarkRP then require("fake_darkrp").env(self.server.env, self) end
         return self.server
     end
 
@@ -481,6 +485,7 @@ function Mock.NewWorld(root)
     function world:NewClient(name)
         local client = newRealm(self, false, name or "client")
         local ply = newPlayer(name or "player")
+        if self.fakeDarkRP then require("fake_darkrp").player(ply, self, function() return world.server.env end) end
         ply.realm = client
         client.localPlayer = ply
         self.players[#self.players + 1] = ply
