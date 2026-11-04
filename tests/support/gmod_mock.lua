@@ -225,6 +225,8 @@ local function newRealm(world, isServer, name)
     env.KEY_F1, env.KEY_F2 = 92, 93
     for i = 0, 9 do env["KEY_PAD_" .. i] = 37 + i end
     env.KEY_PAD_PLUS, env.KEY_PAD_DECIMAL = 50, 52
+    env.KEY_PAD_MINUS, env.KEY_PAD_MULTIPLY, env.KEY_PAD_DIVIDE, env.KEY_PAD_ENTER = 51, 49, 48, 53
+    env.KEY_INSERT, env.KEY_DELETE, env.KEY_HOME, env.KEY_END, env.KEY_PAGEUP, env.KEY_PAGEDOWN = 73, 74, 75, 76, 77, 78
     env.chat = { AddText = function(...)
         local parts = {}
         for _, v in ipairs({ ... }) do
@@ -457,8 +459,11 @@ local function newRealm(world, isServer, name)
     return r
 end
 
-function Mock.NewWorld(root)
+-- opts.darkrp = true: the server runs a fake DarkRP (tests/support/fake_darkrp.lua) and players have its methods.
+function Mock.NewWorld(root, opts)
+    opts = opts or {}
     local world = {
+        fakeDarkRP = opts.darkrp == true, notices = {},
         root = root, roots = { root }, addons = {}, players = {}, pendingRemovals = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
         validClasses = {
             prop_physics = true, npc_citizen = true, npc_zombie = true, item_healthkit = true,
@@ -474,6 +479,7 @@ function Mock.NewWorld(root)
 
     function world:NewServer()
         self.server = newRealm(self, true, "server")
+        if self.fakeDarkRP then require("fake_darkrp").env(self.server.env, self) end
         return self.server
     end
 
@@ -481,6 +487,7 @@ function Mock.NewWorld(root)
     function world:NewClient(name)
         local client = newRealm(self, false, name or "client")
         local ply = newPlayer(name or "player")
+        if self.fakeDarkRP then require("fake_darkrp").player(ply, self, function() return world.server.env end) end
         ply.realm = client
         client.localPlayer = ply
         self.players[#self.players + 1] = ply
