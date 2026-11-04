@@ -27,6 +27,8 @@ local MODULES = {
     "props",
     "npcs",
     "world",
+    "darkrp",
+    "money",
     "config",
     "perf",
 }
