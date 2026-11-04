@@ -1,5 +1,5 @@
 return function(T, Mock, root)
-    local PATH = "ogp/config/demo.txt"
+    local PATH = "demo/config.txt"
 
     local function setup()
         local world = Mock.NewWorld(root)
@@ -36,10 +36,10 @@ limit = 5
 
 [spawning]
 # How hard
-# Default: normal   Allowed: "easy", "normal", "hard"
-mode = "normal"
+# Default: normal   Allowed: easy, normal, hard
+mode = normal
 ]])
-        T.truthy(server.dirs["ogp"] and server.dirs["ogp/config"])
+        T.truthy(server.dirs["demo"])
     end)
 
     T.test("the generated file reads back without a single problem", function()
@@ -92,7 +92,7 @@ mode = "normal"
         T.contains(after, "limit = 12   # my own note")
         T.contains(after, "# my file\n")
         T.contains(after, "# How many\n")
-        T.contains(after, 'mode = "normal"')
+        T.contains(after, 'mode = normal')
     end)
 
     T.test("several changes in one tick make one write", function()
@@ -106,7 +106,7 @@ mode = "normal"
         world:Flush()
         T.eq(server.mtimes[PATH], before + 1)
         T.contains(server.files[PATH], "limit = 7")
-        T.contains(server.files[PATH], 'mode = "easy"')
+        T.contains(server.files[PATH], 'mode = easy')
     end)
 
     T.test("listeners and the hook hear every change, from the game or from the file", function()
@@ -128,8 +128,8 @@ mode = "normal"
 
     T.test("a file that already has the settings is not touched", function()
         local world, server, env = setup()
-        server.dirs["ogp"], server.dirs["ogp/config"] = true, true
-        server:EditFile(PATH, '# mine\nlanguage = "fr"\n\n[spawning.props]\nlimit = 7  # hand written\n\n[spawning]\nmode = "easy"\n')
+        server.dirs["demo"], server.dirs["shop"] = true, true
+        server:EditFile(PATH, '# mine\nlanguage = "fr"\n\n[spawning.props]\nlimit = 7  # hand written\n\n[spawning]\nmode = easy\n')
         local before = server.files[PATH]
         local Config = declare(env)
         T.eq(Config.language, "fr")
@@ -145,7 +145,7 @@ mode = "normal"
 
     T.test("a setting missing from an existing file is added in its table, the rest left alone", function()
         local world, server, env = setup()
-        server.dirs["ogp"], server.dirs["ogp/config"] = true, true
+        server.dirs["demo"], server.dirs["shop"] = true, true
         server:EditFile(PATH, '# mine\n[spawning.props]\nlimit = 7  # hand written\n\n[other]\nthing = 1\n')
         declare(env)
         world:Flush()
@@ -166,8 +166,8 @@ thing = 1
 
 [spawning]
 # How hard
-# Default: normal   Allowed: "easy", "normal", "hard"
-mode = "normal"
+# Default: normal   Allowed: easy, normal, hard
+mode = normal
 ]])
     end)
 
@@ -196,30 +196,30 @@ mode = "normal"
         world.time = world.time + 6
         server:Run("Think")
         T.eq(Config.limit, 15)
-        T.contains(server:Text(), "ogp/config/demo.txt changed on disk, reloading it")
+        T.contains(server:Text(), "demo/config.txt changed on disk, reloading it")
         world:Flush()
         T.eq(server.mtimes[PATH], 2, "reloading does not rewrite the file")
     end)
 
     T.test("a bad value in the file is reported with its line and the setting keeps its value", function()
         local world, server, env = setup()
-        server.dirs["ogp"], server.dirs["ogp/config"] = true, true
+        server.dirs["demo"], server.dirs["shop"] = true, true
         server:EditFile(PATH, 'language = "fr"\n\n[spawning.props]\nlimit = 500\n\n[spawning]\nmode = "nightmare"\n')
         local Config = declare(env)
         T.eq(Config.language, "fr", "the good lines are used")
         T.eq(Config.limit, 5)
         T.eq(Config.mode, "normal")
-        T.contains(server:Text(), "ogp/config/demo.txt line 4: 'limit' must be at most 100 (the value stays 5)")
-        T.contains(server:Text(), "ogp/config/demo.txt line 7: 'mode' must be one of")
+        T.contains(server:Text(), "demo/config.txt line 4: 'limit' must be at most 100 (the value stays 5)")
+        T.contains(server:Text(), "demo/config.txt line 7: 'mode' must be one of")
     end)
 
     T.test("a syntax mistake in the file is reported with its line", function()
         local world, server, env = setup()
-        server.dirs["ogp"], server.dirs["ogp/config"] = true, true
+        server.dirs["demo"], server.dirs["shop"] = true, true
         server:EditFile(PATH, 'language = "fr"\nthis is not valid\n')
         local Config = declare(env)
         T.eq(Config.language, "fr")
-        T.contains(server:Text(), "ogp/config/demo.txt line 2: expected 'key = value'")
+        T.contains(server:Text(), "demo/config.txt line 2: expected 'key = value'")
         T.falsy(Config.Reload())
     end)
 
@@ -241,12 +241,12 @@ mode = "normal"
         local Config = declare(env)
         world:Flush()
         Config.limit = 33
-        server:EditFile(PATH, (server.files[PATH]:gsub('mode = "normal"', 'mode = "hard"')))
+        server:EditFile(PATH, (server.files[PATH]:gsub('mode = normal', 'mode = hard')))
         world:Flush()
         T.eq(Config.limit, 33)
         T.eq(Config.mode, "hard")
         T.contains(server.files[PATH], "limit = 33")
-        T.contains(server.files[PATH], 'mode = "hard"')
+        T.contains(server.files[PATH], 'mode = hard')
     end)
 
     T.test("a deleted file is written again", function()
@@ -280,18 +280,21 @@ mode = "normal"
         Config.Add("menu", env.OGP.Key.F1, "A key", { type = "key", category = "keys" })
         Config.Add("ratio", 0.25, "A decimal", { max = 1 })
         world:Flush()
-        T.contains(server.files["ogp/config/kinds.txt"], 'greeting = "Say \\"hi\\""')
-        T.contains(server.files["ogp/config/kinds.txt"], 'menu = "F1"')
+        T.contains(server.files["kinds/config.txt"], 'greeting = "Say \\"hi\\""')
+        T.contains(server.files["kinds/config.txt"], 'menu = F1')
 
         Config.menu = env.KEY_PAD_5
         Config.open = false
         world:Flush()
-        T.contains(server.files["ogp/config/kinds.txt"], 'menu = "Pad5"')
-        T.contains(server.files["ogp/config/kinds.txt"], "open = false")
+        T.contains(server.files["kinds/config.txt"], 'menu = Pad5')
+        T.contains(server.files["kinds/config.txt"], "open = false")
 
-        server:EditFile("ogp/config/kinds.txt", (server.files["ogp/config/kinds.txt"]:gsub('menu = "Pad5"', 'menu = "e"')))
+        server:EditFile("kinds/config.txt", (server.files["kinds/config.txt"]:gsub('menu = Pad5', 'menu = e')))
         Config.Reload()
         T.eq(Config.menu, env.KEY_E, "a key name in any case")
+        server:EditFile("kinds/config.txt", (server.files["kinds/config.txt"]:gsub("menu = e", 'menu = "f2"')))
+        Config.Reload()
+        T.eq(Config.menu, env.KEY_F2, "with quotes too")
         T.eq(Config.open, false)
         T.eq(Config.greeting, 'Say "hi"')
     end)
@@ -304,7 +307,7 @@ mode = "normal"
         T.eq(env.OGP.Config.Get("demo"), first)
         T.eq(env.OGP.Config.Get("nothing"), nil)
         T.eq(table.concat(env.OGP.Config.List(), ","), "demo")
-        T.eq(first.Path(), "ogp/config/demo.txt")
+        T.eq(first.Path(), "demo/config.txt")
     end)
 
     T.test("declaring a setting again after a Lua refresh keeps its value", function()
@@ -327,7 +330,7 @@ mode = "normal"
 
     T.test("windows line endings in a file are kept", function()
         local world, server, env = setup()
-        server.dirs["ogp"], server.dirs["ogp/config"] = true, true
+        server.dirs["demo"], server.dirs["shop"] = true, true
         server:EditFile(PATH, 'language = "fr"\r\n')
         local Config = declare(env)
         Config.language = "de"
@@ -416,5 +419,81 @@ mode = "normal"
         T.eq(Config.limit, 21)
         server:Command("ogp_config", "reload", "nothing")
         T.contains(server:Text(), "Unknown configuration file")
+    end)
+
+    T.test("enums and keys are written without quotes, text with quotes", function()
+        local world, server, env = setup()
+        local Config = declare(env)
+        world:Flush()
+        local text = server.files[PATH]
+        T.contains(text, 'language = "en"')
+        T.contains(text, "mode = normal\n")
+        Config.mode = "hard"
+        world:Flush()
+        T.contains(server.files[PATH], "mode = hard\n")
+        T.falsy(string.find(server.files[PATH], 'mode = "', 1, true))
+    end)
+
+    T.test("quotes are optional when reading: enums, keys and text", function()
+        local world, server, env = setup()
+        server.dirs["demo"] = true
+        server:EditFile(PATH, 'language = Bonjour tout le monde   # no quotes\n\n[spawning]\nmode = HARD\n')
+        local Config = declare(env)
+        T.eq(Config.language, "Bonjour tout le monde")
+        T.eq(Config.mode, "hard", "an enum without quotes, in any case")
+        server:EditFile(PATH, server.files[PATH]:gsub("mode = HARD", 'mode = "easy"'))
+        Config.Reload()
+        T.eq(Config.mode, "easy")
+        local bad = server.files[PATH]:gsub('mode = "easy"', "mode = nightmare")
+        server:EditFile(PATH, bad)
+        server:ClearOutput()
+        Config.Reload()
+        T.contains(server:Text(), "must be one of easy, normal, hard")
+        T.eq(Config.mode, "easy")
+    end)
+
+    T.test("a number written where text is expected is kept as text", function()
+        local world, server, env = setup()
+        server.dirs["demo"] = true
+        server:EditFile(PATH, "language = 123\n")
+        local Config = declare(env)
+        T.eq(Config.language, "123")
+    end)
+
+    T.test("the file lives in the addon's own folder, named config.txt", function()
+        local world, server, env = setup()
+        local Config = env.OGP.Config.File("shop")
+        Config.Add("a", 1, "")
+        world:Flush()
+        T.truthy(server.files["shop/config.txt"])
+        T.eq(Config.Path(), "shop/config.txt")
+        local other = env.OGP.Config.File("prices", { addon = "shop" })
+        other.Add("b", 2, "")
+        world:Flush()
+        T.truthy(server.files["shop/prices.txt"])
+        T.eq(env.OGP.Config.Get("shop/prices"), other)
+        T.eq(table.concat(env.OGP.Config.List(), ","), "shop,shop/prices")
+    end)
+
+    T.test("a file kept in the old ogp/config folder is moved to the addon's folder once, intact", function()
+        local world, server, env = setup()
+        server.dirs["ogp"], server.dirs["ogp/config"] = true, true
+        server:EditFile("ogp/config/demo.txt", '# demo\n\n# mine\nlanguage = "fr"\n')
+        local Config = declare(env)
+        T.eq(Config.language, "fr")
+        T.eq(server.files["ogp/config/demo.txt"], nil, "the old file is gone")
+        T.contains(server.files[PATH], "# mine\nlanguage = \"fr\"")
+        T.contains(server:Text(), "moved ogp/config/demo.txt to demo/config.txt")
+        world:Flush()
+        T.contains(server.files[PATH], "limit = 5")
+    end)
+
+    T.test("a file already in the addon's folder wins over an old one", function()
+        local world, server, env = setup()
+        server.dirs["ogp"], server.dirs["ogp/config"], server.dirs["demo"] = true, true, true
+        server:EditFile("ogp/config/demo.txt", 'language = "old"\n')
+        server:EditFile(PATH, 'language = "new"\n')
+        T.eq(declare(env).language, "new")
+        T.truthy(server.files["ogp/config/demo.txt"], "the old one is left alone")
     end)
 end

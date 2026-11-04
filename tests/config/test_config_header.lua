@@ -1,5 +1,5 @@
 return function(T, Mock, root)
-    local PATH = "ogp/config/demo.txt"
+    local PATH = "demo/config.txt"
 
     local function setup()
         local world = Mock.NewWorld(root)
@@ -37,7 +37,7 @@ return function(T, Mock, root)
         env.OGP.Addon.Declare({ id = "shop", name = "Shop", version = "1.0.0", description = "A shop." })
         env.OGP.Config.File("shop_prices", { addon = "shop" }).Add("a", 1, "A")
         world:Flush()
-        T.eq(server.files["ogp/config/shop_prices.txt"]:match("^(.-)\n\n"), "# shop - Shop\n# A shop.")
+        T.eq(server.files["shop/shop_prices.txt"]:match("^(.-)\n\n"), "# shop - Shop\n# A shop.")
     end)
 
     T.test("changing the description later rewrites the header and nothing else", function()
@@ -80,7 +80,7 @@ return function(T, Mock, root)
 
     T.test("a comment someone wrote at the top is kept, under the header", function()
         local world, server, env = setup()
-        server.dirs["ogp"], server.dirs["ogp/config"] = true, true
+        server.dirs["demo"], server.dirs["shop"] = true, true
         server:EditFile(PATH, "# my own words\na = 5\n")
         local Config = env.OGP.Config.File("demo")
         Config.Add("a", 1, "A")
@@ -91,7 +91,7 @@ return function(T, Mock, root)
 
     T.test("the header follows the line endings of the file", function()
         local world, server, env = setup()
-        server.dirs["ogp"], server.dirs["ogp/config"] = true, true
+        server.dirs["demo"], server.dirs["shop"] = true, true
         server:EditFile(PATH, "a = 5\r\n")
         env.OGP.Config.File("demo").Add("a", 1, "A")
         world:Flush()

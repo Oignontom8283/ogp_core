@@ -27,6 +27,19 @@ end
 
 -- Values -----------------------------------------------------------------------------------------
 
+-- A value written as it is, without quotes: Toml.FormatValue(Toml.Bare("hard")) --> hard
+local BareMT = {}
+function Toml.Bare(text) return setmetatable({ text = text }, BareMT) end
+
+-- Can this text be written without quotes and read back as the same text? Not if it looks like a number, true or
+-- false, starts with a quote or a bracket, holds a comment mark, or has spaces at its ends.
+function Toml.CanBeBare(text)
+    if type(text) ~= "string" or text == "" or string.find(text, "[#\"'%c]") then return false end
+    if string.match(text, "^%s") or string.match(text, "%s$") or string.match(text, "^[%[{]") then return false end
+    if text == "true" or text == "false" or text == "inf" or text == "nan" or string.match(text, "^[%+%-]?inf$") then return false end
+    return not string.match(text, "^[%+%-]?[%.%d]") and not string.match(text, "^0x")
+end
+
 local ESCAPES = { ['"'] = '"', ["\\"] = "\\", n = "\n", t = "\t", r = "\r", b = "\b", f = "\f" }
 
 -- Reads a value starting at `i`. Returns value, index just after it; or nil and a message.
@@ -124,6 +137,7 @@ end
 
 -- Writes a value the way a person would: 5, 0.15, true, "text", [1, 2].
 function Toml.FormatValue(value)
+    if getmetatable(value) == BareMT then return value.text end
     local kind = type(value)
     if kind == "string" then return '"' .. escapeString(value) .. '"' end
     if kind == "boolean" then return tostring(value) end
@@ -193,6 +207,17 @@ function Toml.Parse(text)
                 else
                     seen[section] = seen[section] or {}
                     local value, after = parseValue(line, valueStart)
+                    local bare = false
+                    if value == nil then
+                        -- Not a number, a boolean, a quoted text or an array: text without quotes, up to a comment or the end.
+                        local first = string.sub(line, valueStart, valueStart)
+                        if first ~= "" and not string.find(first, "[\"'%[{#]") then
+                            local text = string.match(string.sub(line, valueStart), "^(.-)%s*#") or string.match(string.sub(line, valueStart), "^(.-)%s*$")
+                            if text and text ~= "" then
+                                value, after, bare = text, valueStart + #text, true
+                            end
+                        end
+                    end
                     if value == nil and after then
                         fail(n, after)
                     elseif value == nil then
@@ -207,6 +232,7 @@ function Toml.Parse(text)
                             seen[section][key] = true
                             doc.entries[#doc.entries + 1] = {
                                 section = section, key = key, value = value, line = n, vstart = valueStart, vend = after - 1,
+                                raw = string.sub(line, valueStart, after - 1), bare = bare,
                             }
                             if doc.sections[section] then doc.sections[section].last = n end
                         end

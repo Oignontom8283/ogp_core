@@ -139,7 +139,7 @@ function Fields.Normalize(field, value)
             end
         end
         local list = {}
-        for _, allowed in ipairs(field.enum) do list[#list + 1] = type(allowed) == "string" and ('"' .. allowed .. '"') or tostring(allowed) end
+        for _, allowed in ipairs(field.enum) do list[#list + 1] = tostring(allowed) end
         return false, "must be one of " .. table.concat(list, ", ")
     elseif kind == "key" then
         local code, err = keyCode(value)
@@ -149,9 +149,15 @@ function Fields.Normalize(field, value)
     return false, "unknown kind of setting"
 end
 
--- A value read from a file (a Lua value from the TOML reader).
-function Fields.FromToml(field, parsed)
-    return Fields.Normalize(field, parsed)
+-- A value read from a file: the value from the TOML reader, and its text as written. Text, enums and keys may be
+-- written with or without quotes: `mode = hard` and `mode = "hard"` are the same, and so are `name = 123` and `name = "123"`.
+function Fields.FromToml(field, parsed, raw)
+    local ok, value = Fields.Normalize(field, parsed)
+    if ok or raw == nil then return ok, value end
+    if field.type == "text" or field.type == "enum" or field.type == "key" then
+        if type(parsed) ~= "string" then return Fields.Normalize(field, raw) end
+    end
+    return ok, value
 end
 
 -- A value typed in the console (always text).
@@ -173,9 +179,13 @@ function Fields.FromText(field, text)
     return Fields.Normalize(field, text)
 end
 
--- The value as it is written in the file: a key becomes its name.
+-- The value as it is written in the file: a key becomes its name. Enums and keys are written without quotes (when
+-- the text allows it); other text keeps its quotes.
 function Fields.ToToml(field, value)
-    if field.type == "key" then return keyName(value) end
+    if field.type == "key" then value = keyName(value) end
+    if (field.type == "key" or field.type == "enum") and type(value) == "string" and OGP.Toml.CanBeBare(value) then
+        return OGP.Toml.Bare(value)
+    end
     return value
 end
 
@@ -217,10 +227,10 @@ function Fields.Describe(field)
         elseif field.recommendedMax then facts[#facts + 1] = "Recommended maximum: " .. Fields.Show(field, field.recommendedMax) end
     elseif field.type == "enum" then
         local list = {}
-        for _, allowed in ipairs(field.enum) do list[#list + 1] = type(allowed) == "string" and ('"' .. allowed .. '"') or tostring(allowed) end
+        for _, allowed in ipairs(field.enum) do list[#list + 1] = tostring(allowed) end
         facts[#facts + 1] = "Allowed: " .. table.concat(list, ", ")
     elseif field.type == "key" then
-        facts[#facts + 1] = 'a keyboard key name such as "F6", "Pad5" or "E", or "none"'
+        facts[#facts + 1] = 'a keyboard key name such as F6, Pad5 or E, or none'
     elseif field.type == "text" and field.maxLength then
         facts[#facts + 1] = "Up to " .. field.maxLength .. " characters"
     end
