@@ -1,0 +1,608 @@
+-- A fake client user interface for the tests: panels with the methods of Garry's Mod panels that OGP addons use,
+-- classes registered with vgui.Register, the screen, the mouse, fonts and drawing. It draws nothing: it keeps the
+-- state a test needs to look at (positions, sizes, parents, who is visible, what was drawn).
+-- It does NOT prove that something looks right or that the real engine accepts a call; it catches logic mistakes.
+--
+-- Where the game's own behaviour matters (the context menu, the way a text field keeps it open, the icons of the list
+-- "DesktopWindows"), the fake is a port of the game's Lua, with the file and the lines it comes from written next to it.
+
+local Fake = {}
+
+local function copyTable(value, seen)
+    if type(value) ~= "table" then return value end
+    seen = seen or {}
+    if seen[value] then return seen[value] end
+    local out = {}
+    seen[value] = out
+    for k, v in pairs(value) do out[copyTable(k, seen)] = copyTable(v, seen) end
+    return out
+end
+
+function Fake.install(env, r, world)
+    world.screen = world.screen or { w = 1920, h = 1080 }
+    r.mouse = { x = 0, y = 0, down = {} }
+    r.drawn = {}
+    r.fonts = {}
+    r.state.clicker = false
+
+    local classes = {}
+    local created = {}   -- every panel, to flush layouts
+    local front = 0
+
+    local Base = {}
+    local function newClass(base) return { _base = base } end
+    classes.Panel = newClass(nil)
+    classes.EditablePanel = newClass(classes.Panel)
+    for _, name in ipairs({ "DPanel", "DLabel", "DButton", "DImage", "DIconLayout", "DCategoryList", "DFrame" }) do
+        classes[name] = newClass(classes.Panel)
+    end
+    classes.DFrame._base = classes.EditablePanel -- the game's DFrame is an EditablePanel (vgui/dframe.lua)
+
+    env.FILL, env.LEFT, env.RIGHT, env.TOP, env.BOTTOM = 5, 3, 4, 2, 1
+
+    -- Methods every panel has -----------------------------------------------------------------------
+    function Base:IsValid() return self.__valid == true end
+    function Base:SetSize(w, h) self.__w, self.__h = w, h; self:InvalidateLayout() end
+    function Base:GetSize() return self.__w, self.__h end
+    function Base:SetWide(w) self.__w = w; self:InvalidateLayout() end
+    function Base:SetTall(h) self.__h = h; self:InvalidateLayout() end
+    function Base:GetWide() return self.__w end
+    function Base:GetTall() return self.__h end
+    function Base:SetPos(x, y) self.__x, self.__y = x, y end
+    function Base:GetPos() return self.__x, self.__y end
+    function Base:SetVisible(v) self.__visible = v == true end
+    -- A panel's own flag; the game hides what is inside a hidden panel without changing their flags.
+    function Base:IsVisible() return self.__visible end
+    function Base:__shown()
+        local p = self
+        while p do
+            if not p.__visible then return false end
+            p = p.__parent
+        end
+        return true
+    end
+    function Base:SetAlpha(a) self.__alpha = a end
+    function Base:SetZPos(z) self.__z = z end
+    function Base:SetCursor(c) self.__cursor = c end
+    function Base:SetTooltip(t) self.__tooltip = t end
+    function Base:SetMouseInputEnabled(b) self.__mouse = b == true end
+    function Base:IsMouseInputEnabled() return self.__mouse end
+    function Base:SetKeyboardInputEnabled(b) self.__keyboard = b == true end
+    function Base:IsKeyboardInputEnabled() return self.__keyboard end
+    -- A popup takes the mouse and the keyboard; whether it is shown is not touched.
+    function Base:MakePopup() self.__popup = true; self.__mouse = true; self.__keyboard = true; front = front + 1; self.__front = front end
+    function Base:IsPopup() return self.__popup == true end
+    function Base:MoveToFront() front = front + 1; self.__front = front end
+    function Base:MouseCapture(b) world.captured = b and self or nil end
+    function Base:RequestFocus() r.state.keyboardFocus = self end
+    function Base:HasFocus() return r.state.keyboardFocus == self end
+    function Base:HasHierarchicalFocus() return r.state.keyboardFocus ~= nil and (r.state.keyboardFocus == self or r.state.keyboardFocus:HasParent(self)) end
+    function Base:IsHovered() return self:__contains(r.mouse.x, r.mouse.y) end
+    function Base:GetParent() return self.__parent end
+    function Base:GetChildren() local copy = {}; for i, c in ipairs(self.__children) do copy[i] = c end; return copy end
+    function Base:HasParent(p) local c = self.__parent; while c do if c == p then return true end; c = c.__parent end; return false end
+    function Base:InvalidateLayout(now) self.__invalid = true; if now then self:__layout() end end
+    function Base:Clear() for _, c in ipairs(self:GetChildren()) do c:Remove() end end
+    function Base:__layout()
+        self.__invalid = false
+        local f = self.PerformLayout
+        if f then f(self, self.__w, self.__h) end
+    end
+    function Base:LocalToScreen(x, y)
+        local ax, ay = x, y
+        local p = self
+        while p and p ~= world.worldPanel do ax, ay = ax + p.__x, ay + p.__y; p = p.__parent end
+        return ax, ay
+    end
+    function Base:ScreenToLocal(x, y)
+        local ox, oy = self:LocalToScreen(0, 0)
+        return x - ox, y - oy
+    end
+    function Base:LocalCursorPos() return self:ScreenToLocal(r.mouse.x, r.mouse.y) end
+    function Base:CursorPos() return self:LocalCursorPos() end
+    function Base:__contains(x, y)
+        if not self.__valid or not self:__shown() then return false end
+        local lx, ly = self:ScreenToLocal(x, y)
+        return lx >= 0 and ly >= 0 and lx < self.__w and ly < self.__h
+    end
+    function Base:SetParent(p)
+        if self.__parent then
+            for i, c in ipairs(self.__parent.__children) do if c == self then table.remove(self.__parent.__children, i) break end end
+        end
+        self.__parent = p
+        if p then p.__children[#p.__children + 1] = self; p:InvalidateLayout() end
+    end
+    function Base:Remove()
+        if not self.__valid then return end
+        for _, c in ipairs(self:GetChildren()) do c:Remove() end
+        local onRemove = self.OnRemove
+        if onRemove then onRemove(self) end
+        self.__valid = false
+        self.__visible = false
+        self:SetParent(nil)
+        if world.captured == self then world.captured = nil end
+        if r.state.keyboardFocus == self then r.state.keyboardFocus = nil end
+    end
+
+    -- What the game's context menu and its windows use (placement and look are not simulated beyond what a test reads)
+    function Base:Add(className) return env.vgui.Create(className, self) end
+    function Base:SetWorldClicker(b) self.__worldClicker = b == true end
+    function Base:IsWorldClicker() return self.__worldClicker == true end
+    function Base:Dock(mode)
+        self.__dock = mode
+        if mode == env.FILL and self.__parent then
+            self.__x, self.__y = 0, 0
+            self.__w, self.__h = self.__parent.__w, self.__parent.__h
+        end
+    end
+    function Base:DockMargin() end
+    function Base:DockPadding() end
+    function Base:Center()
+        local p = self.__parent
+        if p then self.__x, self.__y = (p.__w - self.__w) / 2, (p.__h - self.__h) / 2 end
+    end
+    function Base:SetFocusTopLevel() end
+    -- The engine's name for the panel: a Lua panel built on an EditablePanel is a "LuaEditablePanel" (the game looks for
+    -- those to clear the keyboard focus of a text field), the others are named after their class.
+    function Base:GetClassName()
+        if self.__isEditable and self:__isEditable() then return "LuaEditablePanel" end
+        return self.ClassName
+    end
+    function Base:IsOurChild(p) return p == self or (p ~= nil and p:HasParent(self)) end
+    -- Takes the keyboard away from whatever is inside this panel.
+    function Base:KillFocus()
+        local focus = r.state.keyboardFocus
+        if focus and (focus == self or focus:HasParent(self)) then
+            r.state.keyboardFocus = nil
+            local lost = focus.OnLoseFocus
+            if lost then lost(focus) end
+        end
+    end
+
+    -- Classes of the game that the context menu is built with ------------------------------------------
+    function classes.DLabel:SetText(t) self.__text = t end
+    function classes.DLabel:GetText() return self.__text or "" end
+    function classes.DLabel:SetContentAlignment() end
+    function classes.DLabel:SetTextColor() end
+    function classes.DLabel:SetExpensiveShadow() end
+    function classes.DImage:SetImage(path) self.__image = path end
+    function classes.DIconLayout:SetBorder() end
+    function classes.DIconLayout:SetSpaceX() end
+    function classes.DIconLayout:SetSpaceY() end
+    function classes.DIconLayout:SetLayoutDir() end
+    function classes.DIconLayout:SetStretchWidth() end
+    function classes.DIconLayout:SetStretchHeight() end
+    function classes.DFrame:SetTitle(t) self.__title = t end
+    function classes.DFrame:GetTitle() return self.__title end
+    function classes.DCategoryList:AddItem() end
+    function classes.DCategoryList:Rebuild() end
+
+    -- A button (vgui/dbutton.lua): pressing it holds the mouse, releasing it over the button clicks it
+    function classes.DButton:SetText(t) self.__text = t end
+    function classes.DButton:DoClick() end
+    function classes.DButton:OnMousePressed(code)
+        if code ~= env.MOUSE_LEFT then return end
+        self.Depressed = true
+        self:MouseCapture(true)
+    end
+    function classes.DButton:OnMouseReleased(code)
+        if code ~= env.MOUSE_LEFT or not self.Depressed then return end
+        self.Depressed = false
+        self:MouseCapture(false)
+        if self:IsHovered() then self:DoClick() end
+    end
+
+    -- A text entry (vgui/dtextentry.lua): taking the focus and losing it are told to the game through hooks, which is how
+    -- the context menu learns that a field needs the keyboard (lines 345-365)
+    classes.DTextEntry = newClass(classes.EditablePanel)
+    function classes.DTextEntry:Init() self.m_bLoseFocusOnClickAway = true end
+    function classes.DTextEntry:SetValue(v) self.__value = tostring(v); local f = self.OnValueChange; if f then f(self, self.__value) end end
+    function classes.DTextEntry:GetValue() return self.__value or "" end
+    function classes.DTextEntry:GetText() return self.__value or "" end
+    function classes.DTextEntry:SetFont(f) self.__font = f end
+    function classes.DTextEntry:SetPaintBackground(b) self.m_bBackground = b end -- AccessorFunc "m_bBackground" in the game
+    function classes.DTextEntry:DrawTextEntryText() r.drawn[#r.drawn + 1] = { "entrytext" } end
+    function classes.DTextEntry:IsEditing() return r.state.keyboardFocus == self end
+    function classes.DTextEntry:OnGetFocus() env.hook.Run("OnTextEntryGetFocus", self) end
+    function classes.DTextEntry:OnLoseFocus() env.hook.Call("OnTextEntryLoseFocus", nil, self) end
+    -- The engine tells the entry it has the focus when it is given it, and that it lost it when another panel takes it
+    function classes.DTextEntry:RequestFocus()
+        local old = r.state.keyboardFocus
+        if old == self then return end
+        r.state.keyboardFocus = self
+        if old and old.OnLoseFocus then old:OnLoseFocus() end
+        local got = self.OnGetFocus
+        if got then got(self) end
+    end
+
+    -- Is this panel an EditablePanel (or built on one)? The game looks for one to clear the focus of a text field.
+    local function isEditable(panel)
+        local class = classes[panel.ClassName]
+        while class do
+            if class == classes.EditablePanel then return true end
+            class = class._base
+        end
+        return false
+    end
+    function Base:__isEditable() return isEditable(self) end
+
+    -- vgui --------------------------------------------------------------------------------------------
+    local function instanceLookup(class)
+        return function(_, key)
+            local c = class
+            while c do
+                local v = rawget(c, key)
+                if v ~= nil then return v end
+                c = c._base
+            end
+            return Base[key]
+        end
+    end
+
+    local function newPanel(class, name)
+        local p = setmetatable({
+            __valid = true, __visible = true, __children = {}, __x = 0, __y = 0, __w = 64, __h = 24, __mouse = true,
+            __keyboard = false, __alpha = 255, __front = 0, ClassName = name,
+        }, { __index = instanceLookup(class) })
+        created[#created + 1] = p
+        return p
+    end
+
+    -- The game's lists (lua/includes/modules/list.lua): Get gives a copy, and list.Set("DesktopWindows", ...) puts an icon
+    -- in the context menu the next time the game builds it
+    local lists = {}
+    r.lists = lists
+    local function listForEdit(name)
+        if lists[name] == nil then lists[name] = {} end
+        return lists[name]
+    end
+    env.list = {
+        Get = function(name) return copyTable(listForEdit(name)) end,
+        GetForEdit = listForEdit,
+        Set = function(name, key, value) listForEdit(name)[key] = value end,
+        Add = function(name, value) table.insert(listForEdit(name), value) end,
+        RemoveEntry = function(name, key) listForEdit(name)[key] = nil end,
+        HasEntry = function(name, key) return lists[name] ~= nil and lists[name][key] ~= nil end,
+        GetEntry = function(name, key) return copyTable(listForEdit(name)[key]) end,
+    }
+
+    env.vgui = env.vgui or {}
+    function env.vgui.Register(name, tbl, baseName)
+        if baseName and not classes[baseName] then error("vgui.Register: unknown base panel '" .. baseName .. "'") end
+        tbl._base = baseName and classes[baseName] or nil
+        tbl.ClassName = name
+        classes[name] = tbl
+        return tbl
+    end
+    function env.vgui.GetControlTable(name) return classes[name] end
+    function env.vgui.Create(name, parent)
+        local class = classes[name]
+        if not class then return nil end
+        local p = newPanel(class, name)
+        p:SetParent(parent or world.worldPanel)
+        local init = p.Init
+        if init then init(p) end
+        return p
+    end
+    function env.vgui.GetWorldPanel() return world.worldPanel end
+    function env.GetHUDPanel() return world.hudPanel end
+    function env.vgui.GetHoveredPanel()
+        local best
+        for _, p in ipairs(created) do
+            if p.__valid and p:__contains(r.mouse.x, r.mouse.y) and (not best or p.__front >= best.__front) then best = p end
+        end
+        return best
+    end
+
+    world.worldPanel = newPanel(newClass(nil), "WorldPanel")
+    world.worldPanel.__w, world.worldPanel.__h = world.screen.w, world.screen.h
+    world.hudPanel = newPanel(newClass(nil), "HUDPanel")
+    world.hudPanel.__w, world.hudPanel.__h = world.screen.w, world.screen.h
+
+    -- Runs every layout that was asked for, until nothing is left.
+    function env._vguiFlush()
+        for _ = 1, 20 do
+            local any = false
+            for _, p in ipairs(created) do
+                if p.__valid and p.__invalid then any = true; p:__layout() end
+            end
+            if not any then return end
+        end
+    end
+
+    -- Screen, mouse, drawing ---------------------------------------------------------------------------
+    env.ScrW = function() return world.screen.w end
+    env.ScrH = function() return world.screen.h end
+    env.FrameTime = function() return 0.016 end
+    env.MOUSE_LEFT, env.MOUSE_RIGHT, env.MOUSE_MIDDLE = 107, 108, 109
+    env.TEXT_ALIGN_LEFT, env.TEXT_ALIGN_CENTER, env.TEXT_ALIGN_RIGHT, env.TEXT_ALIGN_TOP, env.TEXT_ALIGN_BOTTOM = 0, 1, 2, 3, 4
+
+    env.gui.MouseX = function() return r.mouse.x end
+    env.gui.MouseY = function() return r.mouse.y end
+    env.gui.EnableScreenClicker = function(b) r.state.clicker = b == true end
+    env.gui.ScreenToVector = function() return env.Vector(0, 0, 0) end
+    env.input.IsMouseDown = function(code) return r.mouse.down[code] == true end
+    env.input.GetCursorPos = function() return r.mouse.x, r.mouse.y end
+
+    -- Things the game's menus call that have nothing to show here
+    env.CloseDermaMenus = function() end
+    env.RestoreCursorPosition = function() end
+    env.RememberCursorPosition = function() end
+    env.menubar = { ParentTo = function() end }
+    env.spawnmenu = { ActiveControlPanel = function() return nil end }
+    env.color_white = { r = 255, g = 255, b = 255, a = 255 }
+
+    -- A translation pushed with cam.PushModelMatrix moves everything drawn after it, as in the game
+    local offsets = { { 0, 0 } }
+    env.Matrix = function()
+        local m = { x = 0, y = 0 }
+        function m:Identity() self.x, self.y = 0, 0 end
+        function m:Translate(v) self.x, self.y = v.x or 0, v.y or 0 end
+        return m
+    end
+    env.cam = {
+        PushModelMatrix = function(m) local top = offsets[#offsets]; offsets[#offsets + 1] = { top[1] + m.x, top[2] + m.y } end,
+        PopModelMatrix = function() offsets[#offsets] = nil end,
+    }
+    function r:DrawOffset() local top = offsets[#offsets]; return top[1], top[2] end
+
+    env.surface = {
+        CreateFont = function(name, data) r.fonts[name] = data end,
+        SetFont = function(name) r.font = name end,
+        GetTextSize = function(text) return #tostring(text) * 8, 14 end,
+        SetDrawColor = function() end, SetTextColor = function() end, SetTextPos = function() end,
+        DrawRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "rect", x + ox, y + oy, w, h } end,
+        DrawOutlinedRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "outline", x + ox, y + oy, w, h } end,
+        DrawLine = function() end, DrawText = function() end,
+    }
+    env.draw = {
+        RoundedBox = function(radius, x, y, w, h, color) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color } end,
+        SimpleText = function(text, font, x, y, color)
+            local ox, oy = r:DrawOffset()
+            r.drawn[#r.drawn + 1] = { "text", tostring(text), font, x + ox, y + oy, color }
+            return #tostring(text) * 8, 14
+        end,
+    }
+
+    -- Test helpers on the realm ----------------------------------------------------------------------------
+    function r:MoveMouse(x, y) r.mouse.x, r.mouse.y = x, y end
+    -- Like the engine, a release goes to the panel that captured the mouse.
+    function r:MouseDown(code, on)
+        r.mouse.down[code] = on ~= false
+        local captured = world.captured
+        if on == false and captured and captured.OnMouseReleased then captured:OnMouseReleased(code) end
+    end
+
+    -- A click as the engine delivers it: the panel under the cursor that takes the mouse (what only passes it through,
+    -- a label, hands it to its parent) is named to the hook VGUIMousePressed first, then it gets OnMousePressed; the
+    -- release goes to the panel that holds the mouse, else to the panel that was pressed.
+    local function mouseTarget(panel)
+        while panel and not panel.__mouse do panel = panel.__parent end
+        return panel
+    end
+    function r:MousePress(panel, code)
+        code = code or env.MOUSE_LEFT
+        if panel then
+            local cx, cy = panel:LocalToScreen(panel:GetWide() / 2, panel:GetTall() / 2)
+            r.mouse.x, r.mouse.y = cx, cy
+        end
+        local target = world.captured or mouseTarget(panel) or env.vgui.GetHoveredPanel()
+        r.mouse.down[code] = true
+        r.pressed = target
+        env.hook.Run("VGUIMousePressed", target, code)
+        local pressed = target and target.OnMousePressed
+        if pressed then pressed(target, code) end
+        return target
+    end
+    function r:MouseRelease(code)
+        code = code or env.MOUSE_LEFT
+        r.mouse.down[code] = false
+        local target = world.captured or r.pressed
+        r.pressed = nil
+        if target and target.IsValid and target:IsValid() and target.OnMouseReleased then target:OnMouseReleased(code) end
+    end
+    function r:ClickOn(panel, code)
+        r:MousePress(panel, code)
+        r:MouseRelease(code)
+    end
+
+    -- One frame of the game: the Think hook, then the Think of every panel that can be seen (a hidden panel does not think)
+    function r:Frame(count)
+        for _ = 1, count or 1 do
+            env.hook.Run("Think")
+            local all = {}
+            for i, p in ipairs(created) do all[i] = p end
+            for _, p in ipairs(all) do
+                if p.__valid and p:__shown() and p.Think then p:Think() end
+            end
+            world:Flush()
+        end
+    end
+
+    -- A text field takes the keyboard, as when the player clicks into it
+    function r:FocusTextEntry(entry)
+        r:MousePress(entry)
+        r:MouseRelease()
+        entry:RequestFocus()
+    end
+
+    -- The context key, as the console commands of the game run it (lua/includes/... gamemodes/base cl_spawnmenu.lua:29-36)
+    function r:PressContextKey() env.hook.Run("OnContextMenuOpen") end
+    function r:ReleaseContextKey() env.hook.Run("OnContextMenuClose") end
+    r.CloseContextKey = r.ReleaseContextKey
+
+    -- The game's own context menu (g_ContextMenu), made the way the sandbox gamemode does, with the hooks around it.
+    -- Port of gamemodes/sandbox/gamemode/spawnmenu/contextmenu.lua and the hooks of spawnmenu.lua (lines 272-299) and
+    -- cl_spawnmenu.lua (lines 38-59).
+    function r:CreateContextMenu()
+        local GM = env.GM
+        local lastOpen = 0
+        local function toggleMode() return env.GetConVar("spawnmenu_toggle"):GetBool() end
+
+        local ContextMenu = {}
+        function ContextMenu:Init()
+            self:SetWorldClicker(true)
+            self.Canvas = env.vgui.Create("DCategoryList", self)
+            self:SetHangOpen(false)
+            self:Dock(env.FILL)
+        end
+        function ContextMenu:SetHangOpen(b) self.m_bHangOpen = b end
+        function ContextMenu:GetHangOpen() return self.m_bHangOpen end
+        function ContextMenu:Open()
+            self:SetHangOpen(false)
+            if self:IsVisible() then return end
+            env.CloseDermaMenus()
+            self:MakePopup()
+            self:SetVisible(true)
+            self:SetKeyboardInputEnabled(false)
+            self:SetMouseInputEnabled(true)
+            env.RestoreCursorPosition()
+        end
+        function ContextMenu:Close()
+            if self:GetHangOpen() then
+                self:SetHangOpen(false)
+                return
+            end
+            env.RememberCursorPosition()
+            env.CloseDermaMenus()
+            self:SetKeyboardInputEnabled(false)
+            self:SetMouseInputEnabled(false)
+            self:SetAlpha(255)
+            self:SetVisible(false)
+        end
+        function ContextMenu:StartKeyFocus()
+            self:SetKeyboardInputEnabled(true)
+            self:SetHangOpen(true)
+        end
+        function ContextMenu:EndKeyFocus()
+            self:SetKeyboardInputEnabled(false)
+        end
+        env.vgui.Register("ContextMenu", ContextMenu, "EditablePanel")
+
+        function GM:ContextMenuEnabled() return true end
+        function GM:ContextMenuOpen() return true end
+        function GM:ContextMenuOpened() end
+        function GM:ContextMenuClosed() end
+        function GM:ContextMenuCreated() end
+
+        function GM:OnContextMenuOpen()
+            if toggleMode() and env.g_ContextMenu and env.g_ContextMenu:IsVisible() then return end
+            lastOpen = env.SysTime()
+            if not env.hook.Call("ContextMenuOpen", self) then return end
+            if env.IsValid(env.g_ContextMenu) and not env.g_ContextMenu:IsVisible() then
+                env.g_ContextMenu:Open()
+                env.menubar.ParentTo(env.g_ContextMenu)
+            end
+            env.hook.Call("ContextMenuOpened", self)
+        end
+        function GM:OnContextMenuClose()
+            if toggleMode() and env.SysTime() - lastOpen < 0.180 then return end
+            if env.IsValid(env.g_ContextMenu) then env.g_ContextMenu:Close() end
+            env.hook.Call("ContextMenuClosed", self)
+        end
+
+        env.hook.Add("OnTextEntryGetFocus", "SpawnMenuKeyboardFocusOn", function(pnl)
+            if env.IsValid(env.g_ContextMenu) and env.IsValid(pnl) and pnl:HasParent(env.g_ContextMenu) then
+                env.g_ContextMenu:StartKeyFocus(pnl)
+            end
+        end)
+        env.hook.Add("OnTextEntryLoseFocus", "SpawnMenuKeyboardFocusOff", function(pnl)
+            if env.IsValid(env.g_ContextMenu) and env.IsValid(pnl) and pnl:HasParent(env.g_ContextMenu) then
+                env.g_ContextMenu:EndKeyFocus(pnl)
+            end
+        end)
+        -- the game clears the keyboard focus of a text field when another panel of its window is clicked (vgui/dtextentry.lua:419-439)
+        env.hook.Add("VGUIMousePressed", "TextEntryLoseFocus", function(panel)
+            local field = r.state.keyboardFocus
+            if not field or field == panel or not field.m_bLoseFocusOnClickAway then return end
+            local owner = panel
+            while env.IsValid(owner) do
+                if isEditable(owner) then owner:KillFocus() return end
+                owner = owner:GetParent()
+            end
+        end)
+
+        function env.CreateContextMenu()
+            if not env.hook.Run("ContextMenuEnabled") then return end
+            if env.IsValid(env.g_ContextMenu) then
+                env.g_ContextMenu:Remove()
+                env.g_ContextMenu = nil
+            end
+            local menu = env.vgui.Create("ContextMenu")
+            env.g_ContextMenu = menu
+            if not env.IsValid(menu) then return end
+            menu:SetVisible(false)
+            menu.OnMousePressed = function(_, code) env.hook.Run("GUIMousePressed", code, env.gui.ScreenToVector(env.input.GetCursorPos())) end
+            menu.OnMouseReleased = function(_, code) env.hook.Run("GUIMouseReleased", code, env.gui.ScreenToVector(env.input.GetCursorPos())) end
+            env.hook.Run("ContextMenuCreated", menu)
+
+            local layout = menu:Add("DIconLayout")
+            layout:SetBorder(8)
+            layout:SetSpaceX(8)
+            layout:SetSpaceY(8)
+            layout:SetLayoutDir(env.LEFT)
+            layout:SetWorldClicker(true)
+            layout:SetStretchWidth(true)
+            layout:SetStretchHeight(false)
+            layout:Dock(env.LEFT)
+            menu.DesktopWidgets = layout
+            layout.OnMousePressed = function(s, ...) s:GetParent():OnMousePressed(...) end
+
+            for k, wdgt in pairs(env.list.Get("DesktopWindows")) do
+                local icon = layout:Add("DButton")
+                icon:SetText("")
+                icon:SetSize(80, 82)
+                icon.WidgetClass = k
+
+                local image = icon:Add("DImage")
+                image:SetImage(wdgt.icon)
+                image:SetSize(64, 64)
+                image:SetMouseInputEnabled(false)
+                local label = icon:Add("DLabel")
+                label:SetText(wdgt.title)
+                label:SetMouseInputEnabled(false)
+
+                icon.DoClick = function()
+                    -- Changing parents causes loss of input and I don't have time to figure out why
+                    if env.IsValid(icon.Window) and icon.Window:GetParent() ~= env.g_ContextMenu then
+                        icon.Window:Remove()
+                    end
+                    -- wdgt might have changed using autorefresh, so grab it again
+                    local newWdgt = env.list.GetEntry("DesktopWindows", k)
+                    if newWdgt.onewindow and env.IsValid(icon.Window) then
+                        icon.Window:Center()
+                        return
+                    end
+                    icon.Window = env.g_ContextMenu:Add("DFrame")
+                    icon.Window:SetSize(newWdgt.width, newWdgt.height)
+                    icon.Window:SetTitle(newWdgt.title)
+                    icon.Window:Center()
+                    newWdgt.init(icon, icon.Window)
+                end
+            end
+        end
+
+        env.CreateContextMenu()
+        return env.g_ContextMenu
+    end
+
+    -- The icon the game made in the context menu for an entry of "DesktopWindows" (nil if there is none)
+    function r:ContextIcon(key)
+        local menu = env.g_ContextMenu
+        if not (menu and menu.DesktopWidgets) then return nil end
+        for _, icon in ipairs(menu.DesktopWidgets:GetChildren()) do
+            if icon.WidgetClass == key then return icon end
+        end
+        return nil
+    end
+
+    function r:Panels() return created end
+    function r:ClearDrawn() r.drawn = {} end
+    function r:DrawnText()
+        local out = {}
+        for _, d in ipairs(r.drawn) do if d[1] == "text" then out[#out + 1] = d[2] end end
+        return out
+    end
+end
+
+return Fake
