@@ -47,8 +47,17 @@ net.Receive("ogp_keys_sync", function()
     end
 end)
 
+-- Something that needs the next key press for itself (choosing a new key for an action) can ask for the keys to
+-- stop acting meanwhile: Keys.Suspend("my_menu") ... Keys.Resume("my_menu"). Several can ask at once.
+local suspended = {}
+
+function Keys.Suspend(owner) suspended[owner] = true end
+function Keys.Resume(owner) suspended[owner] = nil end
+function Keys.IsSuspended() return next(suspended) ~= nil end
+
 -- Keys must not fire while the player is typing or a menu has the keyboard.
 local function canListen()
+    if next(suspended) ~= nil then return false end
     if gui.IsGameUIVisible() or gui.IsConsoleVisible() then return false end
     if vgui.GetKeyboardFocus() ~= nil then return false end
     local ply = LocalPlayer()
