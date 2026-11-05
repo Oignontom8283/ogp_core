@@ -226,6 +226,7 @@ local function newRealm(world, isServer, name)
     for i = 0, 9 do env["KEY_PAD_" .. i] = 37 + i end
     env.KEY_PAD_PLUS, env.KEY_PAD_DECIMAL = 50, 52
     env.KEY_PAD_MINUS, env.KEY_PAD_MULTIPLY, env.KEY_PAD_DIVIDE, env.KEY_PAD_ENTER = 51, 49, 48, 53
+    env.KEY_ESCAPE, env.KEY_BACKSPACE = 70, 66
     env.KEY_INSERT, env.KEY_DELETE, env.KEY_HOME, env.KEY_END, env.KEY_PAGEUP, env.KEY_PAGEDOWN = 73, 74, 75, 76, 77, 78
     env.chat = { AddText = function(...)
         local parts = {}
@@ -269,6 +270,12 @@ local function newRealm(world, isServer, name)
         return chunk()
     end
 
+    -- Hooks, as the game runs them: every hook of the event runs, a hook that returns something ends the run and its value
+    -- wins, and only then does the gamemode's own function of that name run (hook.Call in lua/includes/modules/hook.lua).
+    -- The game does not say in which order the hooks of one event run, so the tests must not depend on it: the order is
+    -- alphabetical, or the other way round when the environment variable OGP_HOOK_ORDER is "reverse".
+    env.GM = {}
+    env.gmod = { GetGamemode = function() return env.GM end }
     env.hook = {}
     function env.hook.Add(event, id, fn)
         r.hooks[event] = r.hooks[event] or {}
@@ -277,17 +284,29 @@ local function newRealm(world, isServer, name)
     function env.hook.Remove(event, id)
         if r.hooks[event] then r.hooks[event][id] = nil end
     end
-    function env.hook.Run(event, ...)
+    function env.hook.GetTable() return r.hooks end
+    local reverseHooks = os.getenv("OGP_HOOK_ORDER") == "reverse"
+    function env.hook.Call(event, gm, ...)
         local list = r.hooks[event]
-        if not list then return end
-        local ids = {}
-        for id in pairs(list) do ids[#ids + 1] = id end
-        table.sort(ids)
-        for _, id in ipairs(ids) do
-            local result = list[id](...)
-            if result ~= nil then return result end
+        if list then
+            local ids = {}
+            for id in pairs(list) do ids[#ids + 1] = id end
+            table.sort(ids)
+            if reverseHooks then
+                for i = 1, math.floor(#ids / 2) do ids[i], ids[#ids + 1 - i] = ids[#ids + 1 - i], ids[i] end
+            end
+            for _, id in ipairs(ids) do
+                local fn = list[id]
+                if fn then
+                    local result = fn(...)
+                    if result ~= nil then return result end
+                end
+            end
         end
+        local gamemodeFunction = gm and gm[event]
+        if gamemodeFunction then return gamemodeFunction(gm, ...) end
     end
+    function env.hook.Run(event, ...) return env.hook.Call(event, env.GM, ...) end
 
     env.util = {}
     function env.util.AddNetworkString(netName) r.netStrings[netName] = true end
@@ -366,12 +385,17 @@ local function newRealm(world, isServer, name)
     env.timer = {}
     function env.timer.Simple(delay, fn) world.timers[#world.timers + 1] = { delay = delay, fn = fn } end
 
-    r.convars = { sv_gravity = "600" }
+    r.convars = { sv_gravity = "600", spawnmenu_toggle = "0" }
     function env.RunConsoleCommand(name, value) r.convars[name] = tostring(value) end
     function env.GetConVar(name)
         local value = r.convars[name]
         if value == nil then return nil end
-        return { GetFloat = function() return tonumber(value) end, GetString = function() return value end }
+        -- read again at each call, as the game's convar objects are
+        return {
+            GetFloat = function() return tonumber(r.convars[name]) end,
+            GetString = function() return r.convars[name] end,
+            GetBool = function() return r.convars[name] ~= nil and r.convars[name] ~= "0" and r.convars[name] ~= "" end,
+        }
     end
     function env.PrintMessage(_, msg)
         for _, p in ipairs(world.players) do table.insert(p.realm.output, "[chat] " .. msg) end
@@ -422,6 +446,9 @@ local function newRealm(world, isServer, name)
     function r.beginReading(data) reading = { data = data, pos = 1 } end
 
     -- Test helpers
+    -- Clients get a fake user interface (panels, screen, mouse, drawing); see fake_vgui.lua.
+    if not isServer then require("fake_vgui").install(env, r, world) end
+
     -- Runs lua/autorun/<name>.lua from whichever addon has it.
     function r:LoadAutorun(name)
         local chunk = assert(loadfile(find("autorun/" .. name .. ".lua")))
