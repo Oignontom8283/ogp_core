@@ -51,6 +51,16 @@ function Fake.install(env, r, world)
     function Base:SetPos(x, y) self.__x, self.__y = x, y end
     function Base:GetPos() return self.__x, self.__y end
     function Base:SetVisible(v) self.__visible = v == true end
+    -- Drawing a panel in the world (3D2D): the game paints a panel set as painted manually only where the code says.
+    function Base:SetPaintedManually(b) self.__manual = b == true end
+    function Base:IsPaintedManually() return self.__manual == true end
+    function Base:ParentToHUD() self:SetParent(world.hudPanel) end
+    -- Panel:PaintManual paints a panel that was set as painted manually, where the drawing is now (here: inside cam.Start3D2D)
+    function Base:PaintManual()
+        if not self.__manual then error("PaintManual on a panel that is not painted manually", 2) end
+        if not env.cam.__in3d2d then error("PaintManual outside cam.Start3D2D / cam.End3D2D", 2) end
+        r.drawn[#r.drawn + 1] = { "paint3d2d", self, env.cam.__in3d2d }
+    end
     -- A panel's own flag; the game hides what is inside a hidden panel without changing their flags.
     function Base:IsVisible() return self.__visible end
     function Base:__shown()
@@ -198,6 +208,12 @@ function Fake.install(env, r, world)
     function classes.DTextEntry:Init() self.m_bLoseFocusOnClickAway = true end
     function classes.DTextEntry:SetValue(v) self.__value = tostring(v); local f = self.OnValueChange; if f then f(self, self.__value) end end
     function classes.DTextEntry:GetValue() return self.__value or "" end
+    -- As dtextentry.lua: the engine calls OnTextChanged() with the panel only, which calls OnChange().
+    function classes.DTextEntry:OnTextChanged() self:OnChange() end
+    function classes.DTextEntry:OnChange() end
+    function classes.DTextEntry:OnEnter() end
+    -- What the engine does when the player types: the text changes, then OnTextChanged() is called.
+    function classes.DTextEntry:Type(text) self.__value = tostring(text); self:OnTextChanged() end
     function classes.DTextEntry:GetText() return self.__value or "" end
     function classes.DTextEntry:SetFont(f) self.__font = f end
     function classes.DTextEntry:SetPaintBackground(b) self.m_bBackground = b end -- AccessorFunc "m_bBackground" in the game
@@ -341,6 +357,9 @@ function Fake.install(env, r, world)
         return m
     end
     env.cam = {
+        -- 3D2D: the game's cam.Start3D2D(pos, angles, scale) ... cam.End3D2D() (what DarkRP's own entities use)
+        Start3D2D = function(pos, ang, scale) env.cam.__in3d2d = { pos = pos, ang = ang, scale = scale } end,
+        End3D2D = function() env.cam.__in3d2d = nil end,
         PushModelMatrix = function(m) local top = offsets[#offsets]; offsets[#offsets + 1] = { top[1] + m.x, top[2] + m.y } end,
         PopModelMatrix = function() offsets[#offsets] = nil end,
     }
