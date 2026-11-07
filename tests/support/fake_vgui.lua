@@ -524,7 +524,36 @@ function Fake.install(env, r, world)
     env.CloseDermaMenus = function() end
     env.RestoreCursorPosition = function() end
     env.RememberCursorPosition = function() end
-    env.menubar = { ParentTo = function() end }
+    -- The bar at the top of the context menu (lua/includes/modules/menubar.lua, vgui/dmenubar.lua, dmenu.lua, dmenuoption.lua): its menus
+    -- hold options that can be checked (a click toggles the check and calls OnChecked, as DMenuOption does).
+    local function newMenu()
+        local menu = { options = {}, valid = true }
+        function menu:IsValid() return self.valid end
+        function menu:Clear() self.options = {} end
+        function menu:AddSpacer() self.options[#self.options + 1] = { spacer = true } end
+        function menu:AddOption(text, func)
+            local option = { text = text, func = func, checked = false, checkable = false }
+            function option:SetIsCheckable(b) self.checkable = b end
+            function option:GetChecked() return self.checked end
+            function option:SetChecked(b)
+                if self.checked ~= b and self.OnChecked then self:OnChecked(b) end
+                self.checked = b
+            end
+            function option:Click()
+                if self.checkable then self:SetChecked(not self.checked) end
+                if self.func then self.func() end
+            end
+            self.options[#self.options + 1] = option
+            return option
+        end
+        return menu
+    end
+    env.menubar = { ParentTo = function() end, Control = { Menus = {}, valid = true } }
+    function env.menubar.Control:IsValid() return self.valid end
+    function env.menubar.Control:AddOrGetMenu(label)
+        self.Menus[label] = self.Menus[label] or newMenu()
+        return self.Menus[label]
+    end
     env.spawnmenu = { ActiveControlPanel = function() return nil end }
     env.color_white = { r = 255, g = 255, b = 255, a = 255 }
 
