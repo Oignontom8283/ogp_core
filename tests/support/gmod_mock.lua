@@ -115,6 +115,7 @@ VecMT.__tostring = function(a) return string.format("%g %g %g", a.x, a.y, a.z) e
 function VecMT:Distance(o) local d = self - o return math.sqrt(d.x ^ 2 + d.y ^ 2 + d.z ^ 2) end
 function VecMT:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
 function VecMT:Length() return math.sqrt(self.x ^ 2 + self.y ^ 2 + self.z ^ 2) end
+function VecMT:LengthSqr() return self.x ^ 2 + self.y ^ 2 + self.z ^ 2 end
 
 local AngMT = {}
 AngMT.__index = AngMT
