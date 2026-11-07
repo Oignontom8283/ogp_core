@@ -579,7 +579,12 @@ function Fake.install(env, r, world)
     env.surface = {
         CreateFont = function(name, data) r.fonts[name] = data end,
         SetFont = function(name) r.font = name end,
-        GetTextSize = function(text) return #tostring(text) * 8, 14 end,
+        -- a font made with surface.CreateFont is as big as it was asked (8 pixels wide and 14 high per 14 of size); the game's own are 8 x 14
+        GetTextSize = function(text)
+            local font = r.fonts[r.font]
+            local scale = font and font.size and font.size / 14 or 1
+            return math.floor(#tostring(text) * 8 * scale), math.floor(14 * scale)
+        end,
         SetDrawColor = function() end, SetTextColor = function() end, SetTextPos = function() end,
         DrawRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "rect", x + ox, y + oy, w, h } end,
         DrawOutlinedRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "outline", x + ox, y + oy, w, h } end,
@@ -849,6 +854,8 @@ function Fake.install(env, r, world)
 
     function r:Panels() return created end
     function r:ClearDrawn() r.drawn = {} end
+    -- the size a font was made with (nil for the game's own fonts)
+    function r:FontSize(name) local f = r.fonts[name] return f and f.size end
     function r:DrawnText()
         local out = {}
         for _, d in ipairs(r.drawn) do if d[1] == "text" then out[#out + 1] = d[2] end end

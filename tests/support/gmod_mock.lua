@@ -215,6 +215,18 @@ local function newPlayer(name)
     function p:GetAimVector() return self.aim or Vector(1, 0, 0) end
     function p:GetModel() return self.model or "models/player/kleiner.mdl" end
     function p:Ping() return self.ping or 25 end
+    -- the weapon in the hand (a test sets p.weapon = { clip = 12, ammoType = 3 } and p.ammo = { [3] = 90 }); the game gives NULL without one
+    function p:GetActiveWeapon()
+        local w = self.weapon
+        if not w then return { IsValid = function() return false end } end
+        return {
+            IsValid = function() return true end,
+            Clip1 = function() return w.clip or 0 end,
+            GetPrimaryAmmoType = function() return w.ammoType or -1 end,
+        }
+    end
+    function p:GetAmmoCount(kind) return (self.ammo or {})[kind] or 0 end
+    function p:Team() return self.team or 1 end
     p.health, p.maxHealth, p.armor, p.alive, p.frozen, p.weapons = 100, 100, 0, true, false, {}
     p.pos, p.ang, p.eyeHit = Vector(0, 0, 0), Angle(), Vector(100, 0, 0)
     p.steamid64 = "76561198" .. string.format("%09d", #name * 1111 + string.byte(name, 1))
@@ -386,6 +398,7 @@ local function newRealm(world, isServer, name)
     function env.file.Size(path) return r.files[path] and #r.files[path] or 0 end
     function env.file.Delete(path) r.files[path] = nil; r.mtimes[path] = nil end
 
+    env.team = { GetName = function(index) return ({ [1] = "Citizen", [2] = "Police" })[index] or "Unknown" end }
     env.game = { GetIPAddress = function() return r.ip end }
     env.player = { GetAll = function() return world.players end }
 
