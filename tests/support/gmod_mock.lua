@@ -489,6 +489,17 @@ local function newRealm(world, isServer, name)
     function env.net.Broadcast() send("all") end
     function env.net.SendToServer() send("server") end
     function env.net.Receive(netName, fn) r.receivers[netName] = fn end
+    -- net.BytesWritten: the size of the message being written, in bytes and in bits (an error when none is started, as in the game)
+    function env.net.BytesWritten()
+        if not current then error("net.BytesWritten: no message started") end
+        local bits = 0
+        for _, item in ipairs(current.data) do
+            if item.kind == "string" then bits = bits + 8 * (#item.value + 1)
+            elseif item.kind == "bool" then bits = bits + 1
+            else bits = bits + tonumber(string.match(item.kind, "%d+")) end
+        end
+        return math.ceil(bits / 8), bits
+    end
     local function read(kind)
         local item = reading.data[reading.pos]
         assert(item, "read past the end of the message")

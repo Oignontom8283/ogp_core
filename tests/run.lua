@@ -32,6 +32,7 @@ local suites = {
     "config/test_config",
     "config/test_config_header",
     "perf/test_perf",
+    "perf/test_profiler",
 }
 
 for _, name in ipairs(suites) do
