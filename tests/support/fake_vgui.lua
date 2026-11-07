@@ -22,6 +22,7 @@ function Fake.install(env, r, world)
     world.screen = world.screen or { w = 1920, h = 1080 }
     r.mouse = { x = 0, y = 0, down = {} }
     r.drawn = {}
+    r.sounds = {}
     r.fonts = {}
     r.state.clicker = false
 
@@ -184,7 +185,11 @@ function Fake.install(env, r, world)
     -- Panel:PaintManual paints a panel that was set as painted manually, where the drawing is now (here: inside cam.Start3D2D)
     function Base:PaintManual()
         if not self.__manual then error("PaintManual on a panel that is not painted manually", 2) end
-        if not env.cam.__in3d2d then error("PaintManual outside cam.Start3D2D / cam.End3D2D", 2) end
+        if env.cam.__in2d then
+            r.drawn[#r.drawn + 1] = { "paint2d", self, r.renderTarget }
+            return
+        end
+        if not env.cam.__in3d2d then error("PaintManual outside cam.Start3D2D / cam.End3D2D or cam.Start2D / cam.End2D", 2) end
         r.drawn[#r.drawn + 1] = { "paint3d2d", self, env.cam.__in3d2d }
     end
     -- A panel's own flag; the game hides what is inside a hidden panel without changing their flags.
@@ -535,6 +540,8 @@ function Fake.install(env, r, world)
         -- 3D2D: the game's cam.Start3D2D(pos, angles, scale) ... cam.End3D2D() (what DarkRP's own entities use)
         Start3D2D = function(pos, ang, scale) env.cam.__in3d2d = { pos = pos, ang = ang, scale = scale } end,
         End3D2D = function() env.cam.__in3d2d = nil end,
+        Start2D = function() env.cam.__in2d = true end,
+        End2D = function() env.cam.__in2d = nil end,
         PushModelMatrix = function(m) local top = offsets[#offsets]; offsets[#offsets + 1] = { top[1] + m.x, top[2] + m.y } end,
         PopModelMatrix = function() offsets[#offsets] = nil end,
     }
@@ -548,11 +555,28 @@ function Fake.install(env, r, world)
         DrawRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "rect", x + ox, y + oy, w, h } end,
         DrawOutlinedRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "outline", x + ox, y + oy, w, h } end,
         DrawLine = function() end, DrawText = function() end,
+        DrawPoly = function(points) r.drawn[#r.drawn + 1] = { "poly", #points } end,
         SetMaterial = function(material) r.material = material end,
+        -- the sounds of the interface, in the order they were played
+        PlaySound = function(path) r.sounds[#r.sounds + 1] = path end,
         DrawTexturedRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "texture", x + ox, y + oy, w, h, r.material } end,
     }
-    env.Material = function(path) return { path = path } end
+    -- A material keeps the textures it was given ($basetexture...), a render target is a name and a size; render.* keeps which is current
+    env.Material = function(path)
+        local material = { path = path, textures = {} }
+        function material:SetTexture(key, texture) self.textures[key] = texture end
+        return material
+    end
+    env.GetRenderTarget = function(name, w, h) return { name = name, w = w, h = h } end
+    env.render = {
+        PushRenderTarget = function(target) r.renderTargets = r.renderTargets or {}; table.insert(r.renderTargets, target); r.renderTarget = target end,
+        PopRenderTarget = function() table.remove(r.renderTargets); r.renderTarget = r.renderTargets[#r.renderTargets] end,
+        Clear = function() r.drawn[#r.drawn + 1] = { "clear", r.renderTarget } end,
+    }
+    env.FrameNumber = function() return r.frame or 0 end
     env.draw = {
+        NoTexture = function() end,
+        RoundedBoxEx = function(radius, x, y, w, h, color) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color } end,
         RoundedBox = function(radius, x, y, w, h, color) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color } end,
         SimpleText = function(text, font, x, y, color)
             local ox, oy = r:DrawOffset()

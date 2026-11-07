@@ -113,6 +113,8 @@ VecMT.__mul = function(a, b) return Vector(a.x * b, a.y * b, a.z * b) end
 VecMT.__eq = function(a, b) return a.x == b.x and a.y == b.y and a.z == b.z end
 VecMT.__tostring = function(a) return string.format("%g %g %g", a.x, a.y, a.z) end
 function VecMT:Distance(o) local d = self - o return math.sqrt(d.x ^ 2 + d.y ^ 2 + d.z ^ 2) end
+function VecMT:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
+function VecMT:Length() return math.sqrt(self.x ^ 2 + self.y ^ 2 + self.z ^ 2) end
 
 local AngMT = {}
 AngMT.__index = AngMT
@@ -207,6 +209,9 @@ local function newPlayer(name)
     function p:IsTyping() return self.typing end
     function p:Nick() return self.name end
     function p:UserID() return self.index or 1 end
+    -- where the player looks from, and the direction of their aim (a test sets p.eyePos and p.aim)
+    function p:EyePos() return self.eyePos or (self.pos + Vector(0, 0, 64)) end
+    function p:GetAimVector() return self.aim or Vector(1, 0, 0) end
     function p:GetModel() return self.model or "models/player/kleiner.mdl" end
     function p:Ping() return self.ping or 25 end
     p.health, p.maxHealth, p.armor, p.alive, p.frozen, p.weapons = 100, 100, 0, true, false, {}
@@ -351,6 +356,15 @@ local function newRealm(world, isServer, name)
 
     env.util = {}
     function env.util.AddNetworkString(netName) r.netStrings[netName] = true end
+    -- util.IntersectRayWithPlane: where a ray from rayStart along rayDir meets the plane (nil if it is parallel or behind)
+    function env.util.IntersectRayWithPlane(rayStart, rayDir, planePos, planeNormal)
+        local denominator = rayDir:Dot(planeNormal)
+        if math.abs(denominator) < 1e-9 then return nil end
+        local t = (planePos - rayStart):Dot(planeNormal) / denominator
+        if t < 0 then return nil end
+        return rayStart + rayDir * t
+    end
+    env.IN_ATTACK, env.IN_USE = 1, 32
     function env.util.TableToJSON(t) return jsonEncode(t) end
     function env.util.JSONToTable(text)
         local ok, result = pcall(jsonDecode, text)
