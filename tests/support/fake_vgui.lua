@@ -51,6 +51,132 @@ function Fake.install(env, r, world)
     function Base:SetPos(x, y) self.__x, self.__y = x, y end
     function Base:GetPos() return self.__x, self.__y end
     function Base:SetVisible(v) self.__visible = v == true end
+    function Base:SetTooltip(text) self.__tooltip = text end
+    function Base:GetTooltip() return self.__tooltip end
+
+    -- Drag and drop: a port of lua/includes/extensions/client/panel/dragdrop.lua (the panels, the receivers, the watch of
+    -- the mouse, the receiver function called while hovering and when dropping). Without the selection, the menu of a
+    -- right-click drop and the drawing of the dragged panel.
+    local dragndrop = {}
+    env.dragndrop = dragndrop
+    function dragndrop.Clear()
+        dragndrop.m_Receiver, dragndrop.m_ReceiverSlot, dragndrop.m_DragWatch = nil, nil, nil
+        dragndrop.m_MouseCode, dragndrop.m_MouseX, dragndrop.m_MouseY = 0, 0, 0
+        dragndrop.m_DraggingMain, dragndrop.m_Dragging = nil, nil
+    end
+    dragndrop.Clear()
+    function dragndrop.IsDragging() return dragndrop.m_Dragging ~= nil end
+    function dragndrop.StartDragging()
+        dragndrop.m_Dragging = { dragndrop.m_DragWatch }
+        for _, v in pairs(dragndrop.m_Dragging) do if v:IsValid() then v:OnStartDragging() end end
+        dragndrop.m_DraggingMain = dragndrop.m_DragWatch
+        dragndrop.m_DraggingMain:MouseCapture(true)
+        dragndrop.m_DragWatch = nil
+    end
+    function dragndrop.StopDragging()
+        if dragndrop.m_Receiver and dragndrop.m_Receiver:IsValid() then
+            dragndrop.m_Receiver:DragHoverEnd()
+            dragndrop.m_Receiver = nil
+        end
+        for _, v in pairs(dragndrop.m_Dragging or {}) do if v:IsValid() then v:OnStopDragging() end end
+        dragndrop.Clear()
+    end
+    function dragndrop.GetDroppable(name)
+        if not name then return dragndrop.m_Dragging end
+        if not dragndrop.m_Dragging then return end
+        local t = {}
+        for _, pnl in pairs(dragndrop.m_Dragging) do
+            if pnl.m_DragSlot and pnl.m_DragSlot[name] then t[#t + 1] = pnl end
+        end
+        return t
+    end
+    function dragndrop.CallReceiverFunction(doDrop)
+        if not dragndrop.m_ReceiverSlot or not (dragndrop.m_Receiver and dragndrop.m_Receiver:IsValid()) then return end
+        if dragndrop.m_ReceiverSlot.Func then
+            local droppable = dragndrop.GetDroppable(dragndrop.m_ReceiverSlot.Name)
+            dragndrop.m_ReceiverSlot.Func(dragndrop.m_Receiver, droppable, doDrop, nil, 0, 0)
+        end
+    end
+    function dragndrop.Drop()
+        dragndrop.CallReceiverFunction(true)
+        dragndrop.StopDragging()
+    end
+    function dragndrop.UpdateReceiver()
+        local hovered = env.vgui.GetHoveredPanel()
+        local receiver, slot
+        if hovered and hovered:IsValid() then receiver, slot = hovered:GetValidReceiverSlot() end
+        if dragndrop.m_Receiver and dragndrop.m_Receiver:IsValid() then
+            if receiver == dragndrop.m_Receiver then return end
+            dragndrop.m_Receiver:DragHoverEnd()
+        end
+        if not (receiver and receiver:IsValid()) then receiver, slot = nil, nil end
+        dragndrop.m_Receiver, dragndrop.m_ReceiverSlot = receiver, slot
+    end
+    function dragndrop.Think()
+        if dragndrop.m_DragWatch and dragndrop.m_DragWatch:IsValid() then
+            local dist = math.abs(dragndrop.m_MouseX - env.gui.MouseX()) + math.abs(dragndrop.m_MouseY - env.gui.MouseY())
+            if dist > 20 then dragndrop.StartDragging() return end
+        end
+        if dragndrop.m_Dragging ~= nil then
+            dragndrop.UpdateReceiver()
+            if dragndrop.m_Receiver and dragndrop.m_Receiver:IsValid() then dragndrop.CallReceiverFunction(false) end
+        end
+    end
+    -- (the game runs this from the Think hook; the fake runs it in r:Frame, whatever the hook library is)
+
+    function Base:Droppable(name)
+        self.m_DragSlot = self.m_DragSlot or {}
+        self.m_DragSlot[name] = {}
+        return self.m_DragSlot[name]
+    end
+    function Base:Receiver(name, func, menu)
+        self.m_ReceiverSlot = self.m_ReceiverSlot or {}
+        self.m_ReceiverSlot[name] = { Name = name, Func = func, Menu = menu }
+    end
+    function Base:SetDragParent(parent) self.m_pDragParent = parent end
+    function Base:GetValidReceiverSlot()
+        if self.m_ReceiverSlot then
+            for k, v in pairs(self.m_ReceiverSlot) do
+                if dragndrop.m_DraggingMain and dragndrop.m_DraggingMain.m_DragSlot and dragndrop.m_DraggingMain.m_DragSlot[k] then
+                    return self, v
+                end
+            end
+        end
+        local parent = self:GetParent()
+        if not parent or not parent:IsValid() then return false end
+        return parent:GetValidReceiverSlot()
+    end
+    function Base:IsDraggable() return self.m_DragSlot ~= nil end
+    function Base:IsDragging() return self.m_DragSlot ~= nil and self.Dragging == true end
+    function Base:OnStartDragging() self.Dragging = true; self:InvalidateLayout() end
+    function Base:OnStopDragging() self.Dragging = false end
+    function Base:DragMousePress(mcode)
+        if dragndrop.IsDragging() then dragndrop.StopDragging() return end
+        if self.m_pDragParent and self.m_pDragParent:IsValid() and self.m_pDragParent ~= self then
+            return self.m_pDragParent:DragMousePress(mcode)
+        end
+        if not self.m_DragSlot then return end
+        dragndrop.Clear()
+        dragndrop.m_MouseCode = mcode
+        dragndrop.m_DragWatch = self
+        dragndrop.m_MouseX, dragndrop.m_MouseY = env.gui.MouseX(), env.gui.MouseY()
+    end
+    function Base:DragMouseRelease(mcode)
+        if dragndrop.IsDragging() and dragndrop.m_MouseCode ~= mcode then
+            self:MouseCapture(true)
+            return true
+        end
+        if not dragndrop.IsDragging() then
+            dragndrop.Clear()
+            return false
+        end
+        dragndrop.Drop()
+        self:MouseCapture(false)
+        return true
+    end
+    function Base:DragHoverEnd() end
+    function Base:DragHover() end
+
     -- Drawing a panel in the world (3D2D): the game paints a panel set as painted manually only where the code says.
     function Base:SetPaintedManually(b) self.__manual = b == true end
     function Base:IsPaintedManually() return self.__manual == true end
@@ -204,6 +330,41 @@ function Fake.install(env, r, world)
 
     -- A text entry (vgui/dtextentry.lua): taking the focus and losing it are told to the game through hooks, which is how
     -- the context menu learns that a field needs the keyboard (lines 345-365)
+    -- DModelPanel (lua/vgui/dmodelpanel.lua): a model drawn in a panel. The fake keeps the model, the camera and what the panel
+    -- was asked to draw; a model is 20 x 20 x 60 units big.
+    classes.DModelPanel = newClass(classes.Panel)
+    function classes.DModelPanel:Init()
+        self.vCamPos, self.vLookatPos, self.fFOV = env.Vector(50, 50, 50), env.Vector(0, 0, 40), 70
+        self.bAnimated = false
+    end
+    function classes.DModelPanel:SetModel(name)
+        local entity = { model = name, angles = env.Angle() }
+        function entity:IsValid() return true end
+        function entity:GetModel() return self.model end
+        function entity:SetAngles(a) self.angles = a end
+        function entity:GetRenderBounds() return env.Vector(-10, -10, 0), env.Vector(10, 10, 60) end
+        function entity:Remove() self.removed = true end
+        self.Entity = entity
+    end
+    function classes.DModelPanel:GetModel() return self.Entity and self.Entity:GetModel() end
+    function classes.DModelPanel:GetEntity() return self.Entity end
+    function classes.DModelPanel:SetCamPos(v) self.vCamPos = v end
+    function classes.DModelPanel:GetCamPos() return self.vCamPos end
+    function classes.DModelPanel:SetLookAt(v) self.vLookatPos = v end
+    function classes.DModelPanel:GetLookAt() return self.vLookatPos end
+    function classes.DModelPanel:SetFOV(f) self.fFOV = f end
+    function classes.DModelPanel:GetFOV() return self.fFOV end
+    function classes.DModelPanel:SetAnimated(b) self.bAnimated = b == true end
+    function classes.DModelPanel:SetAmbientLight(c) self.colAmbientLight = c end
+    function classes.DModelPanel:SetDirectionalLight(i, c) self.DirectionalLight = self.DirectionalLight or {}; self.DirectionalLight[i] = c end
+    function classes.DModelPanel:LayoutEntity(entity) entity:SetAngles(env.Angle(0, 0, 0)) end
+    function classes.DModelPanel:Paint(w, h)
+        if not self.Entity then return end
+        self:LayoutEntity(self.Entity)
+        r.drawn[#r.drawn + 1] = { "model", self.Entity.model }
+    end
+    function classes.DModelPanel:OnRemove() if self.Entity then self.Entity:Remove() end end
+
     classes.DTextEntry = newClass(classes.EditablePanel)
     function classes.DTextEntry:Init() self.m_bLoseFocusOnClickAway = true end
     function classes.DTextEntry:SetValue(v) self.__value = tostring(v); local f = self.OnValueChange; if f then f(self, self.__value) end end
@@ -212,6 +373,8 @@ function Fake.install(env, r, world)
     function classes.DTextEntry:OnTextChanged() self:OnChange() end
     function classes.DTextEntry:OnChange() end
     function classes.DTextEntry:OnEnter() end
+    function classes.DTextEntry:SetMultiline(b) self.__multiline = b == true end
+    function classes.DTextEntry:IsMultiline() return self.__multiline == true end
     -- What the engine does when the player types: the text changes, then OnTextChanged() is called.
     function classes.DTextEntry:Type(text) self.__value = tostring(text); self:OnTextChanged() end
     function classes.DTextEntry:GetText() return self.__value or "" end
@@ -302,10 +465,22 @@ function Fake.install(env, r, world)
     end
     function env.vgui.GetWorldPanel() return world.worldPanel end
     function env.GetHUDPanel() return world.hudPanel end
+    -- The panel under the cursor: of the panels that contain it (shown ones only: a panel that is hidden, or inside a hidden
+    -- one, is never under the cursor), the one on the window that is in front, and inside that window the deepest.
     function env.vgui.GetHoveredPanel()
-        local best
+        local best, bestFront, bestDepth
         for _, p in ipairs(created) do
-            if p.__valid and p:__contains(r.mouse.x, r.mouse.y) and (not best or p.__front >= best.__front) then best = p end
+            if p.__valid and p:__shown() and p:__contains(r.mouse.x, r.mouse.y) then
+                local front, depth, c = p.__front or 0, 0, p.__parent
+                while c do
+                    front = math.max(front, c.__front or 0)
+                    depth = depth + 1
+                    c = c.__parent
+                end
+                if not best or front > bestFront or (front == bestFront and depth >= bestDepth) then
+                    best, bestFront, bestDepth = p, front, depth
+                end
+            end
         end
         return best
     end
@@ -373,7 +548,10 @@ function Fake.install(env, r, world)
         DrawRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "rect", x + ox, y + oy, w, h } end,
         DrawOutlinedRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "outline", x + ox, y + oy, w, h } end,
         DrawLine = function() end, DrawText = function() end,
+        SetMaterial = function(material) r.material = material end,
+        DrawTexturedRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "texture", x + ox, y + oy, w, h, r.material } end,
     }
+    env.Material = function(path) return { path = path } end
     env.draw = {
         RoundedBox = function(radius, x, y, w, h, color) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color } end,
         SimpleText = function(text, font, x, y, color)
@@ -429,6 +607,7 @@ function Fake.install(env, r, world)
     function r:Frame(count)
         for _ = 1, count or 1 do
             env.hook.Run("Think")
+            dragndrop.Think()
             local all = {}
             for i, p in ipairs(created) do all[i] = p end
             for _, p in ipairs(all) do

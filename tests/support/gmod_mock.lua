@@ -97,8 +97,9 @@ end
 
 -- Realms ------------------------------------------------------------------------------------
 
-local KEY_NAMES = { none = 0, f1 = 92, f2 = 93 }
+local KEY_NAMES = { none = 0 }
 do
+    for i = 1, 12 do KEY_NAMES["f" .. i] = 91 + i end -- KEY_F1 = 92 ... KEY_F12 = 103
     for i = 0, 25 do KEY_NAMES[string.char(97 + i)] = 11 + i end
     for i = 0, 9 do KEY_NAMES[tostring(i)] = 1 + i end
 end
@@ -117,6 +118,43 @@ local AngMT = {}
 AngMT.__index = AngMT
 local function Angle(p, y, r) return setmetatable({ p = p or 0, y = y or 0, r = r or 0 }, AngMT) end
 AngMT.__tostring = function(a) return string.format("%g %g %g", a.p, a.y, a.r) end
+
+-- The three directions of an angle and its rotation around an axis, as the game does them (Source's AngleVectors).
+local function directions(a)
+    local rad = math.pi / 180
+    local sp, cp = math.sin(a.p * rad), math.cos(a.p * rad)
+    local sy, cy = math.sin(a.y * rad), math.cos(a.y * rad)
+    local sr, cr = math.sin(a.r * rad), math.cos(a.r * rad)
+    return Vector(cp * cy, cp * sy, -sp),
+        Vector(-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp),
+        Vector(cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp)
+end
+function AngMT:Forward() return (directions(self)) end
+function AngMT:Right() local _, r = directions(self); return r end
+function AngMT:Up() local _, _, u = directions(self); return u end
+
+local function rotateVector(v, axis, degrees)
+    local rad = degrees * math.pi / 180
+    local c, s = math.cos(rad), math.sin(rad)
+    local dot = v.x * axis.x + v.y * axis.y + v.z * axis.z
+    local cross = Vector(axis.y * v.z - axis.z * v.y, axis.z * v.x - axis.x * v.z, axis.x * v.y - axis.y * v.x)
+    return Vector(v.x * c + cross.x * s + axis.x * dot * (1 - c), v.y * c + cross.y * s + axis.y * dot * (1 - c),
+        v.z * c + cross.z * s + axis.z * dot * (1 - c))
+end
+
+function AngMT:RotateAroundAxis(axis, degrees)
+    local f, r = directions(self)
+    f, r = rotateVector(f, axis, degrees), rotateVector(r, axis, degrees)
+    local deg = 180 / math.pi
+    local pitch = math.asin(math.max(-1, math.min(1, -f.z)))
+    local yaw = math.atan2(f.y, f.x)
+    local sp, cp, sy, cy = math.sin(pitch), math.cos(pitch), math.sin(yaw), math.cos(yaw)
+    local right0 = { sy, -cy, 0 }
+    local up0 = { sp * cy, sp * sy, cp }
+    local roll = math.atan2(-(r.x * up0[1] + r.y * up0[2] + r.z * up0[3]), r.x * right0[1] + r.y * right0[2] + r.z * right0[3])
+    local function clean(x) return math.floor(x * deg * 1e6 + 0.5) / 1e6 end
+    self.p, self.y, self.r = clean(pitch), clean(yaw), clean(roll)
+end
 
 local function newEntity(world, class)
     local e = { class = class, valid = true, pos = Vector(), ang = Angle(), model = "", health = 100, maxHealth = 100, weapons = {} }
@@ -168,6 +206,9 @@ local function newPlayer(name)
     function p:IsValid() return self.valid end
     function p:IsTyping() return self.typing end
     function p:Nick() return self.name end
+    function p:UserID() return self.index or 1 end
+    function p:GetModel() return self.model or "models/player/kleiner.mdl" end
+    function p:Ping() return self.ping or 25 end
     p.health, p.maxHealth, p.armor, p.alive, p.frozen, p.weapons = 100, 100, 0, true, false, {}
     p.pos, p.ang, p.eyeHit = Vector(0, 0, 0), Angle(), Vector(100, 0, 0)
     p.steamid64 = "76561198" .. string.format("%09d", #name * 1111 + string.byte(name, 1))
@@ -222,7 +263,7 @@ local function newRealm(world, isServer, name)
     for key, code in pairs(KEY_NAMES) do
         if #key == 1 and key:match("%a") then env["KEY_" .. key:upper()] = code end
     end
-    env.KEY_F1, env.KEY_F2 = 92, 93
+    for i = 1, 12 do env["KEY_F" .. i] = 91 + i end
     for i = 0, 9 do env["KEY_PAD_" .. i] = 37 + i end
     env.KEY_PAD_PLUS, env.KEY_PAD_DECIMAL = 50, 52
     env.KEY_PAD_MINUS, env.KEY_PAD_MULTIPLY, env.KEY_PAD_DIVIDE, env.KEY_PAD_ENTER = 51, 49, 48, 53
