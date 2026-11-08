@@ -2,12 +2,12 @@
 -- before calling this file.
 
 local root = assert(OGP_ROOT, "OGP_ROOT is not set")
-package.path = root .. "/tests/support/?.lua;" .. package.path
+package.path = root .. "/test/support/?.lua;" .. package.path
 
 local T = require("framework")
 local Mock = require("gmod_mock")
 
--- One folder per module under tests/, mirroring lua/ogp_core/.
+-- One folder per module under test/, mirroring lua/ogp_core/.
 local suites = {
     "loader/test_loader",
     "log/test_log",
@@ -37,7 +37,7 @@ local suites = {
 
 for _, name in ipairs(suites) do
     print(name)
-    dofile(root .. "/tests/" .. name .. ".lua")(T, Mock, root)
+    dofile(root .. "/test/" .. name .. ".lua")(T, Mock, root)
 end
 
 return T.run()

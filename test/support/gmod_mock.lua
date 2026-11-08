@@ -566,7 +566,7 @@ local function newRealm(world, isServer, name)
     return r
 end
 
--- opts.darkrp = true: the server runs a fake DarkRP (tests/support/fake_darkrp.lua) and players have its methods.
+-- opts.darkrp = true: the server runs a fake DarkRP (test/support/fake_darkrp.lua) and players have its methods.
 function Mock.NewWorld(root, opts)
     opts = opts or {}
     local world = {
