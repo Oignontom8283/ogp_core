@@ -337,6 +337,20 @@ function Fake.install(env, r, world)
     -- the context menu learns that a field needs the keyboard (lines 345-365)
     -- DModelPanel (lua/vgui/dmodelpanel.lua): a model drawn in a panel. The fake keeps the model, the camera and what the panel
     -- was asked to draw; a model is 20 x 20 x 60 units big.
+    -- SpawnIcon: the icon of a model that the game draws once and keeps (vgui/spawnicon.lua)
+    classes.SpawnIcon = newClass(classes.Panel)
+    -- The game's icon is given a model name; with none it prints a trace and does nothing, with something that is not a text it
+    -- fails, and with an empty text it shows the error model. None of those is ever what an addon means: the fake refuses them,
+    -- and counts the models it was given (an icon that is given the same model again is loading it for nothing).
+    function classes.SpawnIcon:SetModel(name)
+        if type(name) ~= "string" or name == "" then
+            error("SpawnIcon:SetModel was given " .. (name == nil and "no model name" or type(name) == "string" and "an empty model name" or ("a " .. type(name))), 2)
+        end
+        self.__modelName = name
+        self.__modelSets = (self.__modelSets or 0) + 1
+    end
+    function classes.SpawnIcon:GetModelName() return self.__modelName end
+
     classes.DModelPanel = newClass(classes.Panel)
     function classes.DModelPanel:Init()
         self.vCamPos, self.vLookatPos, self.fFOV = env.Vector(50, 50, 50), env.Vector(0, 0, 40), 70
@@ -518,6 +532,11 @@ function Fake.install(env, r, world)
     env.gui.EnableScreenClicker = function(b) r.state.clicker = b == true end
     env.gui.ScreenToVector = function() return env.Vector(0, 0, 0) end
     env.input.IsMouseDown = function(code) return r.mouse.down[code] == true end
+    -- the keys held down (a test sets r.keysDown[code] = true); nothing is held by default
+    r.keysDown = {}
+    -- input.SelectWeapon(weapon): the player takes that weapon in hand (a test reads r.selectedWeapon)
+    env.input.SelectWeapon = function(weapon) r.selectedWeapon = weapon end
+    env.input.IsKeyDown = function(code) return r.keysDown[code] == true end
     env.input.GetCursorPos = function() return r.mouse.x, r.mouse.y end
 
     -- Things the game's menus call that have nothing to show here
@@ -597,6 +616,12 @@ function Fake.install(env, r, world)
     r.notifications = {}
     env.NOTIFY_GENERIC, env.NOTIFY_ERROR, env.NOTIFY_UNDO, env.NOTIFY_HINT, env.NOTIFY_CLEANUP = 0, 1, 2, 3, 4
     env.notification = { AddLegacy = function(text, kind, seconds) r.notifications[#r.notifications + 1] = { text = text, kind = kind, seconds = seconds } end }
+    -- DermaMenu(): a menu that opens where the mouse is (derma/derma_menus.lua)
+    function env.DermaMenu()
+        local menu = newMenu()
+        function menu:Open() self.visible = true; registered[#registered + 1] = self; r.lastMenu = self end
+        return menu
+    end
     env.menubar = { ParentTo = function() end, Control = { Menus = {}, valid = true } }
     function env.menubar.Control:IsValid() return self.valid end
     function env.menubar.Control:AddOrGetMenu(label)
@@ -668,10 +693,15 @@ function Fake.install(env, r, world)
         NoTexture = function() end,
         RoundedBoxEx = function(radius, x, y, w, h, color) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color } end,
         RoundedBox = function(radius, x, y, w, h, color) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color } end,
-        SimpleText = function(text, font, x, y, color)
+        -- like the game's: the text is placed by its alignment (the point is its left, center or right; its top, center or bottom), and its
+        -- size is that of the font. The alignments are recorded (7 and 8) so a test can work out where the text really lies.
+        SimpleText = function(text, font, x, y, color, xAlign, yAlign)
             local ox, oy = r:DrawOffset()
-            r.drawn[#r.drawn + 1] = { "text", tostring(text), font, x + ox, y + oy, color }
-            return #tostring(text) * 8, 14
+            local f = r.fonts[font]
+            local scale = f and f.size and f.size / 14 or 1
+            local w, h = math.floor(#tostring(text) * 8 * scale), math.floor(14 * scale)
+            r.drawn[#r.drawn + 1] = { "text", tostring(text), font, x + ox, y + oy, color, xAlign or 0, yAlign or 3, w, h }
+            return w, h
         end,
     }
 
@@ -912,6 +942,19 @@ function Fake.install(env, r, world)
     function r:ClearDrawn() r.drawn = {} end
     -- the size a font was made with (nil for the game's own fonts)
     function r:FontSize(name) local f = r.fonts[name] return f and f.size end
+    -- Where each text drawn really lies: { text, x1, y1, x2, y2 } from its point, its alignment and its size.
+    function r:TextBoxes()
+        local boxes = {}
+        for _, d in ipairs(r.drawn) do
+            if d[1] == "text" and d[9] then
+                local x, y, w, h = d[4], d[5], d[9], d[10]
+                local x1 = d[7] == 1 and x - w / 2 or (d[7] == 2 and x - w or x)
+                local y1 = d[8] == 1 and y - h / 2 or (d[8] == 4 and y - h or y)
+                boxes[#boxes + 1] = { text = d[2], x1 = x1, y1 = y1, x2 = x1 + w, y2 = y1 + h }
+            end
+        end
+        return boxes
+    end
     function r:DrawnText()
         local out = {}
         for _, d in ipairs(r.drawn) do if d[1] == "text" then out[#out + 1] = d[2] end end
