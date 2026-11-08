@@ -22,6 +22,7 @@ local MODULES = {
     "commands",
     "keys",
     "players",
+    "permissions",
     "actions",
     "entities",
     "props",

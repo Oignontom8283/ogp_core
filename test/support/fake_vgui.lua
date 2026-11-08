@@ -521,14 +521,29 @@ function Fake.install(env, r, world)
     env.input.GetCursorPos = function() return r.mouse.x, r.mouse.y end
 
     -- Things the game's menus call that have nothing to show here
-    env.CloseDermaMenus = function() end
     env.RestoreCursorPosition = function() end
     env.RememberCursorPosition = function() end
     -- The bar at the top of the context menu (lua/includes/modules/menubar.lua, vgui/dmenubar.lua, dmenu.lua, dmenuoption.lua): its menus
     -- hold options that can be checked (a click toggles the check and calls OnChecked, as DMenuOption does).
+    -- The game closes its menus as lua/derma/derma_menus.lua does: every menu that was made or opened since the last time is deleted if it
+    -- deletes itself (a sub menu does, unless SetDeleteSelf(false) was called) and only hidden if not; the list is then empty.
+    local registered = {}
+    function env.CloseDermaMenus()
+        for _, menu in ipairs(registered) do
+            if menu.valid then
+                if menu.deleteSelf then menu.valid = false; menu.options = {} else menu.visible = false end
+            end
+        end
+        registered = {}
+    end
     local function newMenu()
-        local menu = { options = {}, valid = true }
+        local menu = { options = {}, valid = true, visible = false, deleteSelf = true }
+        registered[#registered + 1] = menu
         function menu:IsValid() return self.valid end
+        function menu:IsVisible() return self.visible end
+        function menu:SetDeleteSelf(b) self.deleteSelf = b == true end
+        function menu:Open() self.visible = true; registered[#registered + 1] = self end
+        function menu:Hide() self.visible = false end
         function menu:Clear() self.options = {} end
         function menu:AddSpacer() self.options[#self.options + 1] = { spacer = true } end
         function menu:AddOption(text, func)
@@ -539,21 +554,62 @@ function Fake.install(env, r, world)
                 if self.checked ~= b and self.OnChecked then self:OnChecked(b) end
                 self.checked = b
             end
+            option.enabled = true
+            function option:SetEnabled(b) self.enabled = b == true end
             function option:Click()
+                if not self.enabled then return end
                 if self.checkable then self:SetChecked(not self.checked) end
                 if self.func then self.func() end
+                env.CloseDermaMenus() -- the game closes the menus after an option is chosen
+            end
+            -- the mouse comes on the option: its sub menu opens, if it still exists
+            function option:Hover()
+                local sub = self.submenu
+                if sub and sub.valid then sub.visible = true; registered[#registered + 1] = sub return sub end
             end
             self.options[#self.options + 1] = option
             return option
         end
+        -- DMenu:AddSubMenu(text, func): returns the menu that opens from the option, and the option
+        function menu:AddSubMenu(text, func)
+            local sub = newMenu()
+            local option = self:AddOption(text, func)
+            option.submenu = sub
+            return sub, option
+        end
         return menu
     end
+    -- The windows that ask something (lua/derma/derma_utils.lua): Derma_StringRequest asks for a text, Derma_Query asks to choose
+    -- between buttons. A test answers by calling the callback of the last one: r.dialogs[#r.dialogs].enter("text"), .choose(1)...
+    r.dialogs = {}
+    function env.Derma_StringRequest(title, text, default, onEnter, onCancel, enterText, cancelText)
+        r.dialogs[#r.dialogs + 1] = { kind = "string", title = title, text = text, default = default, enter = onEnter, cancel = onCancel }
+    end
+    function env.Derma_Query(text, title, ...)
+        local buttons, choices = { ... }, {}
+        for i = 1, #buttons, 2 do choices[#choices + 1] = { label = buttons[i], fn = buttons[i + 1] } end
+        local dialog = { kind = "query", title = title, text = text, choices = choices }
+        function dialog.choose(index) if choices[index] and choices[index].fn then choices[index].fn() end end
+        r.dialogs[#r.dialogs + 1] = dialog
+    end
+    function env.Derma_Message(text, title, button) r.dialogs[#r.dialogs + 1] = { kind = "message", title = title, text = text } end
+    -- notification.AddLegacy(text, type, seconds): the small messages at the bottom right
+    r.notifications = {}
+    env.NOTIFY_GENERIC, env.NOTIFY_ERROR, env.NOTIFY_UNDO, env.NOTIFY_HINT, env.NOTIFY_CLEANUP = 0, 1, 2, 3, 4
+    env.notification = { AddLegacy = function(text, kind, seconds) r.notifications[#r.notifications + 1] = { text = text, kind = kind, seconds = seconds } end }
     env.menubar = { ParentTo = function() end, Control = { Menus = {}, valid = true } }
     function env.menubar.Control:IsValid() return self.valid end
     function env.menubar.Control:AddOrGetMenu(label)
-        self.Menus[label] = self.Menus[label] or newMenu()
+        if not self.Menus[label] then
+            local m = newMenu()
+            m:SetDeleteSelf(false) -- as DMenuBar:AddMenu does
+            m:Hide()
+            self.Menus[label] = m
+        end
         return self.Menus[label]
     end
+    -- the player clicks the button of a menu of the bar (DMenuBar:AddMenu: the menu opens under it)
+    function env.menubar.Control:OpenMenu(label) self.Menus[label]:Open() end
     env.spawnmenu = { ActiveControlPanel = function() return nil end }
     env.color_white = { r = 255, g = 255, b = 255, a = 255 }
 

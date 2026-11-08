@@ -232,6 +232,9 @@ local function newPlayer(name)
     p.steamid64 = "76561198" .. string.format("%09d", #name * 1111 + string.byte(name, 1))
     function p:IsPlayer() return true end
     function p:IsListenServerHost() return self.host == true end
+    -- the groups of the game (a test sets p.group = "admin" or "superadmin")
+    function p:IsAdmin() return self.group == "admin" or self.group == "superadmin" end
+    function p:IsSuperAdmin() return self.group == "superadmin" end
     function p:IsMarkedForDeletion() return false end
     function p:IsNPC() return false end
     function p:IsWorld() return false end
