@@ -360,8 +360,9 @@ local function newRealm(world, isServer, name)
             for _, id in ipairs(ids) do
                 local fn = list[id]
                 if fn then
-                    local result = fn(...)
-                    if result ~= nil then return result end
+                    -- like the game: the first hook that returns something ends the run, and up to six values are returned
+                    local a, b, c, d, e, f = fn(...)
+                    if a ~= nil then return a, b, c, d, e, f end
                 end
             end
         end
