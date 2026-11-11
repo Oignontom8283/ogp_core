@@ -351,6 +351,18 @@ function Fake.install(env, r, world)
     end
     function classes.SpawnIcon:GetModelName() return self.__modelName end
 
+    -- ModelImage: the engine's control that draws the icon the game made for a model (what SpawnIcon holds inside, without its frame
+    -- and tooltip). Same rules for the model name. (GetModelName is for the tests: the real control does not have it.)
+    classes.ModelImage = newClass(classes.Panel)
+    function classes.ModelImage:SetModel(name)
+        if type(name) ~= "string" or name == "" then
+            error("ModelImage:SetModel was given " .. (name == nil and "no model name" or type(name) == "string" and "an empty model name" or ("a " .. type(name))), 2)
+        end
+        self.__modelName = name
+        self.__modelSets = (self.__modelSets or 0) + 1
+    end
+    function classes.ModelImage:GetModelName() return self.__modelName end
+
     classes.DModelPanel = newClass(classes.Panel)
     function classes.DModelPanel:Init()
         self.vCamPos, self.vLookatPos, self.fFOV = env.Vector(50, 50, 50), env.Vector(0, 0, 40), 70
