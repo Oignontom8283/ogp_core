@@ -222,6 +222,18 @@ local function newEntity(world, class)
             return value
         end
     end
+    -- sounds, animations and bones (a test sets e.sequences = { Open = 3 } and e.bones = { lid = 1 }): what was asked is kept to be looked at
+    e.sounds, e.boneAngles = {}, {}
+    function e:EmitSound(name) self.sounds[#self.sounds + 1] = name end
+    function e:StopSound(name) self.stopped = name end
+    function e:WorldSpaceCenter() return self.pos + self:OBBCenter() end
+    function e:LookupSequence(name) return self.sequences and self.sequences[name] or -1 end
+    function e:ResetSequence(index) self.sequence = index end
+    function e:SetCycle(c) self.cycle = c end
+    function e:SetPlaybackRate(r) self.rate = r end
+    function e:LookupBone(name) return self.bones and self.bones[name] or -1 end
+    function e:ManipulateBoneAngles(bone, ang) self.boneAngles[bone] = ang end
+    nw2("Entity", function(v) return v == nil or type(v) == "table" end)
     nw2("String", function(v) return type(v) == "string" end)
     nw2("Int", function(v) return type(v) == "number" and v % 1 == 0 end)
     nw2("Bool", function(v) return type(v) == "boolean" end)
