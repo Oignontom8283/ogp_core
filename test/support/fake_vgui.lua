@@ -669,6 +669,21 @@ function Fake.install(env, r, world)
     }
     function r:DrawOffset() local top = offsets[#offsets]; return top[1], top[2] end
 
+    -- What the engine's drawing functions refuse: a number that is not one (nil, NaN, a text), a color that is not a table of numbers.
+    local function number(fname, position, value)
+        if type(value) ~= "number" or value ~= value then
+            error("bad argument #" .. position .. " to '" .. fname .. "' (number expected, got " .. (value ~= value and type(value) == "number" and "nan" or type(value)) .. ")", 3)
+        end
+    end
+    local function colorOf(fname, position, color)
+        if type(color) ~= "table" or type(color.r) ~= "number" or type(color.g) ~= "number" or type(color.b) ~= "number" then
+            error("bad argument #" .. position .. " to '" .. fname .. "' (Color expected, got " .. type(color) .. ")", 3)
+        end
+    end
+    local function rectangle(fname, x, y, w, h)
+        number(fname, 1, x); number(fname, 2, y); number(fname, 3, w); number(fname, 4, h)
+    end
+
     env.surface = {
         CreateFont = function(name, data) r.fonts[name] = data end,
         SetFont = function(name) r.font = name end,
@@ -678,15 +693,24 @@ function Fake.install(env, r, world)
             local scale = font and font.size and font.size / 14 or 1
             return math.floor(#tostring(text) * 8 * scale), math.floor(14 * scale)
         end,
-        SetDrawColor = function() end, SetTextColor = function() end, SetTextPos = function() end,
-        DrawRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "rect", x + ox, y + oy, w, h } end,
-        DrawOutlinedRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "outline", x + ox, y + oy, w, h } end,
+        SetDrawColor = function(a, b, c, d)
+            if type(a) == "table" then
+                colorOf("SetDrawColor", 1, a)
+                r.drawColor = { r = a.r, g = a.g, b = a.b, a = a.a or 255 }
+            else
+                number("SetDrawColor", 1, a); number("SetDrawColor", 2, b); number("SetDrawColor", 3, c)
+                r.drawColor = { r = a, g = b, b = c, a = d or 255 }
+            end
+        end,
+        SetTextColor = function() end, SetTextPos = function() end,
+        DrawRect = function(x, y, w, h) rectangle("DrawRect", x, y, w, h); local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "rect", x + ox, y + oy, w, h, r.drawColor } end,
+        DrawOutlinedRect = function(x, y, w, h) rectangle("DrawOutlinedRect", x, y, w, h); local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "outline", x + ox, y + oy, w, h, r.drawColor } end,
         DrawLine = function() end, DrawText = function() end,
-        DrawPoly = function(points) r.drawn[#r.drawn + 1] = { "poly", #points } end,
+        DrawPoly = function(points) local ox, oy = r:DrawOffset(); local list = {}; for i, p in ipairs(points) do list[i] = { x = p.x + ox, y = p.y + oy } end; r.drawn[#r.drawn + 1] = { "poly", #points, r.drawColor, list } end,
         SetMaterial = function(material) r.material = material end,
         -- the sounds of the interface, in the order they were played
         PlaySound = function(path) r.sounds[#r.sounds + 1] = path end,
-        DrawTexturedRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "texture", x + ox, y + oy, w, h, r.material } end,
+        DrawTexturedRect = function(x, y, w, h) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "texture", x + ox, y + oy, w, h, r.material, r.drawColor } end,
     }
     -- A material keeps the textures it was given ($basetexture...), a render target is a name and a size; render.* keeps which is current
     env.Material = function(path)
@@ -703,11 +727,13 @@ function Fake.install(env, r, world)
     env.FrameNumber = function() return r.frame or 0 end
     env.draw = {
         NoTexture = function() end,
-        RoundedBoxEx = function(radius, x, y, w, h, color) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color } end,
-        RoundedBox = function(radius, x, y, w, h, color) local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color } end,
+        RoundedBoxEx = function(radius, x, y, w, h, color, tl, tr, bl, br) number("RoundedBoxEx", 1, radius); rectangle("RoundedBoxEx", x, y, w, h); colorOf("RoundedBoxEx", 6, color); local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color, radius, { tl, tr, bl, br } } end,
+        RoundedBox = function(radius, x, y, w, h, color) number("RoundedBox", 1, radius); rectangle("RoundedBox", x, y, w, h); colorOf("RoundedBox", 6, color); local ox, oy = r:DrawOffset(); r.drawn[#r.drawn + 1] = { "box", x + ox, y + oy, w, h, color, radius } end,
         -- like the game's: the text is placed by its alignment (the point is its left, center or right; its top, center or bottom), and its
         -- size is that of the font. The alignments are recorded (7 and 8) so a test can work out where the text really lies.
         SimpleText = function(text, font, x, y, color, xAlign, yAlign)
+            number("SimpleText", 3, x); number("SimpleText", 4, y)
+            if color ~= nil then colorOf("SimpleText", 5, color) end
             local ox, oy = r:DrawOffset()
             local f = r.fonts[font]
             local scale = f and f.size and f.size / 14 or 1
