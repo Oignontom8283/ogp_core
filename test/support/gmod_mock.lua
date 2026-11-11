@@ -290,6 +290,7 @@ local function newRealm(world, isServer, name)
     env.KEY_PAD_MINUS, env.KEY_PAD_MULTIPLY, env.KEY_PAD_DIVIDE, env.KEY_PAD_ENTER = 51, 49, 48, 53
     env.KEY_ESCAPE, env.KEY_BACKSPACE = 70, 66
     env.KEY_INSERT, env.KEY_DELETE, env.KEY_HOME, env.KEY_END, env.KEY_PAGEUP, env.KEY_PAGEDOWN = 73, 74, 75, 76, 77, 78
+    env.KEY_LSHIFT, env.KEY_RSHIFT, env.KEY_LALT, env.KEY_RALT, env.KEY_LCONTROL, env.KEY_RCONTROL = 79, 80, 81, 82, 83, 84
     env.chat = { AddText = function(...)
         local parts = {}
         for _, v in ipairs({ ... }) do
