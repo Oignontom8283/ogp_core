@@ -116,6 +116,9 @@ function VecMT:Distance(o) local d = self - o return math.sqrt(d.x ^ 2 + d.y ^ 2
 function VecMT:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
 function VecMT:Length() return math.sqrt(self.x ^ 2 + self.y ^ 2 + self.z ^ 2) end
 function VecMT:LengthSqr() return self.x ^ 2 + self.y ^ 2 + self.z ^ 2 end
+-- Where a point of the world is on the screen: the fake's camera looks along +x from the origin, the middle of a 1920x1080 screen, a unit a
+-- pixel (a test that needs another place sets VecMT.ToScreen).
+function VecMT:ToScreen() return { x = 960 - self.y, y = 540 - self.z, visible = self.x > 0 } end
 
 local AngMT = {}
 AngMT.__index = AngMT
@@ -201,6 +204,27 @@ local function newEntity(world, class)
     function phys:IsMotionEnabled() return self.motion end
     function phys:Wake() self.awake = true end
     function e:GetPhysicsObject() return phys end
+    -- the box of the model (a test sets e.mins / e.maxs), and the values the server shares with everyone (the entity is the same object on
+    -- both sides of the fake: what the server sets, the client reads)
+    function e:OBBMins() return self.mins or Vector(-16, -16, 0) end
+    function e:OBBMaxs() return self.maxs or Vector(16, 16, 32) end
+    function e:OBBCenter() local a, b = self:OBBMins(), self:OBBMaxs() return Vector((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2) end
+    e.nw2 = {}
+    local function nw2(kind, check)
+        e["SetNW2" .. kind] = function(self, key, value)
+            if type(key) ~= "string" then error("SetNW2" .. kind .. ": the key is a " .. type(key), 2) end
+            if not check(value) then error("SetNW2" .. kind .. "(" .. key .. "): not a " .. kind .. ": " .. tostring(value), 2) end
+            self.nw2[key] = value
+        end
+        e["GetNW2" .. kind] = function(self, key, fallback)
+            local value = self.nw2[key]
+            if value == nil then return fallback end
+            return value
+        end
+    end
+    nw2("String", function(v) return type(v) == "string" end)
+    nw2("Int", function(v) return type(v) == "number" and v % 1 == 0 end)
+    nw2("Bool", function(v) return type(v) == "boolean" end)
     return e
 end
 
