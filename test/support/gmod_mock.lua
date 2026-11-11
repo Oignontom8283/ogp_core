@@ -345,6 +345,8 @@ local function newRealm(world, isServer, name)
     end
     function env.ErrorNoHalt(...) r.output[#r.output + 1] = table.concat({ ... }) end
     function env.IsValid(o) return type(o) == "table" and o.IsValid ~= nil and o:IsValid() end
+    -- the game's additions to math (the rest is Lua's)
+    env.math = setmetatable({ Round = function(x, places) local k = 10 ^ (places or 0) return math.floor(x * k + 0.5) / k end }, { __index = math })
     function env.SysTime() return world.time end
     function env.CurTime() return world.time end
     function env.IsFirstTimePredicted() return r.state.firstTime end
