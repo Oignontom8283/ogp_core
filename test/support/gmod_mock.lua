@@ -484,6 +484,13 @@ local function newRealm(world, isServer, name)
         for _, p in ipairs(world.players) do all[#all + 1] = p end
         return all
     end
+    function env.ents.FindByClass(class)
+        local found, prefix = {}, string.match(class, "^(.-)%*$")
+        for _, e in ipairs(env.ents.GetAll()) do
+            if e.class == class or (prefix and string.sub(e.class, 1, #prefix) == prefix) then found[#found + 1] = e end
+        end
+        return found
+    end
     function env.Entity(index)
         for _, e in ipairs(env.ents.GetAll()) do
             if e.index == index then return e end
