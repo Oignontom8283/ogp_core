@@ -253,6 +253,8 @@ local function newPlayer(name)
     -- where the player looks from, and the direction of their aim (a test sets p.eyePos and p.aim)
     function p:EyePos() return self.eyePos or (self.pos + Vector(0, 0, 64)) end
     function p:GetFOV() return self.fov or 90 end
+    function p:KeyDown(key) return (self.keys or {})[key] == true end
+    function p:PickupObject(ent) self.carrying = ent end
     function p:GetAimVector() return self.aim or Vector(1, 0, 0) end
     function p:GetModel() return self.model or "models/player/kleiner.mdl" end
     function p:Ping() return self.ping or 25 end
