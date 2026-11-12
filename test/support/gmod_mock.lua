@@ -209,6 +209,10 @@ local function newEntity(world, class)
     function e:OBBMins() return self.mins or Vector(-16, -16, 0) end
     function e:OBBMaxs() return self.maxs or Vector(16, 16, 32) end
     function e:OBBCenter() local a, b = self:OBBMins(), self:OBBMaxs() return Vector((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2) end
+    -- places in the space of the entity (the fake has no rotation: only the position)
+    function e:WorldToLocal(v) return v - self.pos end
+    function e:LocalToWorld(v) return v + self.pos end
+    function e:BoundingRadius() return (self:OBBMaxs() - self:OBBMins()):Length() / 2 end
     e.nw2 = {}
     local function nw2(kind, check)
         e["SetNW2" .. kind] = function(self, key, value)
@@ -248,6 +252,7 @@ local function newPlayer(name)
     function p:UserID() return self.index or 1 end
     -- where the player looks from, and the direction of their aim (a test sets p.eyePos and p.aim)
     function p:EyePos() return self.eyePos or (self.pos + Vector(0, 0, 64)) end
+    function p:GetFOV() return self.fov or 90 end
     function p:GetAimVector() return self.aim or Vector(1, 0, 0) end
     function p:GetModel() return self.model or "models/player/kleiner.mdl" end
     function p:Ping() return self.ping or 25 end
@@ -352,6 +357,9 @@ local function newRealm(world, isServer, name)
     function env.IsFirstTimePredicted() return r.state.firstTime end
     function env.AddCSLuaFile(path) r.sentToClient[path or "<self>"] = true end
     function env.LocalPlayer() return r.localPlayer end
+    -- what the player sees (the fake looks along its eye angles from its eyes)
+    function env.EyePos() return r.localPlayer:EyePos() end
+    function env.EyeAngles() return r.localPlayer.ang end
 
     local function find(path)
         for _, root in ipairs(world.roots) do
