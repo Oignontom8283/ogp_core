@@ -454,6 +454,12 @@ local function newRealm(world, isServer, name)
     env.team = { GetName = function(index) return ({ [1] = "Citizen", [2] = "Police" })[index] or "Unknown" end }
     env.game = { GetIPAddress = function() return r.ip end }
     env.player = { GetAll = function() return world.players end }
+    function env.player.GetBySteamID64(id)
+        for _, p in ipairs(world.players) do
+            if p.SteamID64 and p:SteamID64() == id then return p end
+        end
+        return false
+    end
 
     env.gui = {
         IsGameUIVisible = function() return r.state.gameUI end,
