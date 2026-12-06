@@ -25,6 +25,7 @@ local MODULES = {
     "permissions",
     "actions",
     "entities",
+    "ownership",
     "props",
     "npcs",
     "world",

@@ -108,7 +108,7 @@ return function(T, Mock, root)
         P.Register("demo.early", { description = "Early", min = "admin" })
         local seen = {}
         server.env.CAMI = {
-            RegisterPrivilege = function(p) seen[#seen + 1] = p end,
+            RegisterPrivilege = function(p) if p.Name == "OGP_demo_early" then seen[#seen + 1] = p end end, -- the core declares rights of its own
             PlayerHasAccess = function(_, _, callback) callback(false) end,
         }
         T.eq(#seen, 0, "CAMI was not there when the right was declared")
