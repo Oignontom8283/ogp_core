@@ -28,6 +28,8 @@ local suites = {
     "world/test_world",
     "darkrp/test_darkrp",
     "money/test_money",
+    "loadout/test_loadout",
+    "jobs/test_jobs",
     "config/test_toml",
     "config/test_fields",
     "config/test_config",

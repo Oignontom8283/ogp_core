@@ -270,6 +270,27 @@ local function newPlayer(name)
     end
     function p:GetAmmoCount(kind) return (self.ammo or {})[kind] or 0 end
     function p:Team() return self.team or 1 end
+    function p:SetTeam(index) self.team = index end
+    function p:SetModel(model) self.model = model end
+    function p:StripWeapon(class)
+        for i = #self.weapons, 1, -1 do
+            if self.weapons[i]:GetClass() == class then table.remove(self.weapons, i) end
+        end
+    end
+    function p:HasWeapon(class)
+        for _, w in ipairs(self.weapons) do if w:GetClass() == class then return true end end
+        return false
+    end
+    -- networked values: the player is the same object on both sides of the fake, so what the server sets the client reads
+    p.nw2 = {}
+    for _, kind in ipairs({ "String", "Int", "Bool", "Float", "Entity" }) do
+        p["SetNW2" .. kind] = function(self, key, value) self.nw2[key] = value end
+        p["GetNW2" .. kind] = function(self, key, fallback)
+            local value = self.nw2[key]
+            if value == nil then return fallback end
+            return value
+        end
+    end
     p.health, p.maxHealth, p.armor, p.alive, p.frozen, p.weapons = 100, 100, 0, true, false, {}
     p.pos, p.ang, p.eyeHit = Vector(0, 0, 0), Angle(), Vector(100, 0, 0)
     p.steamid64 = "76561198" .. string.format("%09d", #name * 1111 + string.byte(name, 1))
@@ -451,7 +472,15 @@ local function newRealm(world, isServer, name)
     function env.file.Size(path) return r.files[path] and #r.files[path] or 0 end
     function env.file.Delete(path) r.files[path] = nil; r.mtimes[path] = nil end
 
-    env.team = { GetName = function(index) return ({ [1] = "Citizen", [2] = "Police" })[index] or "Unknown" end }
+    -- the teams of the game: two by default, team.SetUp adds or replaces one
+    local teams = { [1] = { name = "Citizen", color = env.Color(255, 255, 100) }, [2] = { name = "Police", color = env.Color(25, 25, 170) } }
+    r.teams = teams
+    env.team = {
+        GetName = function(index) return teams[index] and teams[index].name or "Unknown" end,
+        GetColor = function(index) return teams[index] and teams[index].color or env.Color(255, 255, 100) end,
+        SetUp = function(index, name, color) teams[index] = { name = name, color = color } end,
+        Valid = function(index) return teams[index] ~= nil end,
+    }
     env.game = { GetIPAddress = function() return r.ip end }
     env.player = { GetAll = function() return world.players end }
     function env.player.GetBySteamID64(id)
