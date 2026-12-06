@@ -10,6 +10,8 @@ local Player = OGP.Player
 
 local KINDS = { generic = 0, error = 1, undo = 2, hint = 3, cleanup = 4 }
 
+util.AddNetworkString("ogp_notice")
+
 -- Is the server running DarkRP?
 function DarkRP_.IsRunning()
     return type(DarkRP) == "table" and type(DarkRP.notify) == "function"
@@ -17,7 +19,7 @@ end
 
 -- Notices ------------------------------------------------------------------------------------------------------------
 
--- Shows a message the way DarkRP does (the notification in the corner of the screen); in chat without DarkRP.
+-- Shows a message in the corner of the screen: through DarkRP's notifications when it runs, else the game's own (cl_darkrp.lua).
 --   player:Notice("Saved.")  player:Notice("Not enough money", "error", 6)
 -- kind: "generic" (default), "error", "undo", "hint" or "cleanup". seconds: how long, 4 by default.
 function Player:Notice(text, kind, seconds)
@@ -30,6 +32,10 @@ function Player:Notice(text, kind, seconds)
     if DarkRP_.IsRunning() then
         DarkRP.notify(self:GetEntity(), KINDS[kind], seconds, text)
     else
-        self:GetEntity():ChatPrint(text)
+        net.Start("ogp_notice")
+        net.WriteString(text)
+        net.WriteUInt(KINDS[kind], 3)
+        net.WriteUInt(math.min(math.ceil(seconds), 255), 8)
+        net.Send(self:GetEntity())
     end
 end
