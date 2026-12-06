@@ -166,6 +166,7 @@ local function newEntity(world, class)
     local e = { class = class, valid = true, pos = Vector(), ang = Angle(), model = "", health = 100, maxHealth = 100, weapons = {} }
     world.nextIndex = world.nextIndex + 1
     e.index = world.nextIndex
+    setmetatable(e, { __index = world.meta.Entity })
     function e:IsValid() return self.valid end
     function e:IsPlayer() return false end
     function e:IsNPC() return string.sub(self.class, 1, 4) == "npc_" end
@@ -517,6 +518,9 @@ local function newRealm(world, isServer, name)
     function env.isvector(v) return getmetatable(v) == VecMT end
     function env.isangle(v) return getmetatable(v) == AngMT end
     env.NULL = { IsValid = function() return false end }
+    -- the metatables of the game, shared by both sides as the entities are: what an addon adds to them every entity (or player) has
+    function env.FindMetaTable(name) return world.meta[name] end
+    function env.IsEntity(o) return type(o) == "table" and o.EntIndex ~= nil end
 
     env.ents = {}
     function env.ents.Create(class)
@@ -666,11 +670,14 @@ function Mock.NewWorld(root, opts)
     opts = opts or {}
     local world = {
         fakeDarkRP = opts.darkrp == true, notices = {},
+        meta = { Entity = {}, Player = {} },
         root = root, roots = { root }, addons = {}, players = {}, pendingRemovals = {}, queue = {}, time = 0, entities = {}, timers = {}, nextIndex = 100, cleanups = 0,
         validClasses = {
             prop_physics = true, npc_citizen = true, npc_zombie = true, item_healthkit = true,
         },
     }
+
+    setmetatable(world.meta.Player, { __index = world.meta.Entity })
 
     -- Makes another addon available: its lua/ folder is searched by include, and its autorun file runs
     -- after the core's.
@@ -689,6 +696,7 @@ function Mock.NewWorld(root, opts)
     function world:NewClient(name)
         local client = newRealm(self, false, name or "client")
         local ply = newPlayer(name or "player")
+        setmetatable(ply, { __index = world.meta.Player })
         if self.fakeDarkRP then require("fake_darkrp").player(ply, self, function() return world.server.env end) end
         ply.realm = client
         client.localPlayer = ply
