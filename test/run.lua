@@ -25,6 +25,7 @@ local suites = {
     "actions/test_actions",
     "entities/test_entities",
     "entities/test_console",
+    "ownership/test_ownership",
     "world/test_world",
     "darkrp/test_darkrp",
     "money/test_money",

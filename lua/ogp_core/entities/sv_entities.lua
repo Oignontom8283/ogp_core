@@ -135,7 +135,7 @@ function Entities.Spawn(class, pos, ang, opts)
 
     raw.OGPSpawned = true
     raw.OGPTag = opts.tag
-    raw.OGPOwnerId = opts.owner and opts.owner.id or nil
+    if opts.owner then OGP.Ownership.Set(raw, opts.owner) end
     return Entities.Wrap(raw)
 end
 
