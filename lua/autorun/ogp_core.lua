@@ -31,6 +31,7 @@ local MODULES = {
     "darkrp",
     "money",
     "config",
+    "loadout",
     "perf",
 }
 
