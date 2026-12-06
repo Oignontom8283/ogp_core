@@ -32,6 +32,7 @@ local MODULES = {
     "money",
     "config",
     "loadout",
+    "jobs",
     "perf",
 }
 
