@@ -34,4 +34,13 @@ return function(T, Mock, root)
         T.eq(OGP.Entities, nil)
         T.eq(OGP.World, nil)
     end)
+
+    T.test("an addon loaded before the core waits for OGP.CoreLoaded, which comes once everything is loaded", function()
+        local world = Mock.NewWorld(root)
+        local server = world:NewServer()
+        local seen
+        server.env.hook.Add("OGP.CoreLoaded", "test", function() seen = server.env.OGP.Jobs ~= nil and server.env.OGP.CoreLoaded end)
+        server:Boot()
+        T.eq(seen, true)
+    end)
 end

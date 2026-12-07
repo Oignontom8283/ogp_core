@@ -8,7 +8,7 @@
 if SERVER then AddCSLuaFile() end
 
 OGP = OGP or {}
-OGP.Version = "0.15.0"
+OGP.Version = "0.16.0"
 
 local FOLDER = "ogp_core/"
 
@@ -59,3 +59,9 @@ for _, module in ipairs(MODULES) do
         loadFile(folder .. name)
     end
 end
+
+-- Addons whose autorun file comes before this one (the game runs them in the order of their names: ogp_admin before ogp_core) wait
+-- for this event:
+--   if OGP and OGP.CoreLoaded then start() else hook.Add("OGP.CoreLoaded", "my_addon", start) end
+OGP.CoreLoaded = true
+hook.Run("OGP.CoreLoaded")
