@@ -472,6 +472,20 @@ local function newRealm(world, isServer, name)
     function env.file.Time(path) return r.mtimes[path] or 0 end
     function env.file.Size(path) return r.files[path] and #r.files[path] or 0 end
     function env.file.Delete(path) r.files[path] = nil; r.mtimes[path] = nil end
+    -- file.Find("folder/*.json", "DATA"): the names of the files of a folder that match ("*" is any text), sorted, and no folders
+    function env.file.Find(pattern)
+        local folder, mask = string.match(pattern, "^(.-)([^/]*)$")
+        local lua = "^" .. string.gsub(string.gsub(mask, "%.", "%%."), "%*", ".*") .. "$"
+        local list = {}
+        for path in pairs(r.files) do
+            if string.sub(path, 1, #folder) == folder then
+                local name = string.sub(path, #folder + 1)
+                if not string.find(name, "/", 1, true) and string.match(name, lua) then list[#list + 1] = name end
+            end
+        end
+        table.sort(list)
+        return list, {}
+    end
 
     -- the teams of the game: two by default, team.SetUp adds or replaces one
     local teams = { [1] = { name = "Citizen", color = env.Color(255, 255, 100) }, [2] = { name = "Police", color = env.Color(25, 25, 170) } }

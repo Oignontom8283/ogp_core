@@ -21,6 +21,7 @@ local suites = {
     "keys/test_bindings",
     "players/test_players",
     "permissions/test_permissions",
+    "permissions/test_ranks",
     "players/test_commands",
     "actions/test_actions",
     "entities/test_entities",

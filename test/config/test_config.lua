@@ -389,16 +389,16 @@ mode = normal
         T.contains(server:Text(), "Usage: ogp_config set")
     end)
 
-    T.test("only the server console and the owner of the game may change or reload", function()
+    T.test("changing or reloading needs the permission ogp_core.config (the console and the owner of the game have it)", function()
         local world, server, env = setup()
         local Config = declare(env)
         local guest = world:NewClient("guest")
         guest:Boot()
         guest:Command("ogp_config", "set", "demo", "limit", "9")
-        T.contains(guest:Text(), "Only the server console and the owner of the game")
+        T.contains(guest:Text(), "You need the permission ogp_core.config")
         T.eq(Config.limit, 5)
         guest:Command("ogp_config", "reload")
-        T.contains(guest:Text(), "Only the server console and the owner of the game")
+        T.contains(guest:Text(), "You need the permission ogp_core.config")
         guest:Command("ogp_config", "get", "demo", "limit")
         T.contains(guest:Text(), "demo.limit = 5", "reading is open")
 
@@ -407,6 +407,9 @@ mode = normal
         owner.localPlayer.host = true
         owner:Command("ogp_config", "set", "demo", "limit", "9")
         T.eq(Config.limit, 9)
+        env.OGP.Permissions.Grant(guest.localPlayer, "ogp_core.config")
+        guest:Command("ogp_config", "set", "demo", "limit", "7")
+        T.eq(Config.limit, 7, "given the permission")
     end)
 
     T.test("the console reloads the files", function()

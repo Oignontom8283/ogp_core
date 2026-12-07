@@ -88,9 +88,9 @@ return function(T, Mock, root)
         Ownership.Set(ent, alice)
         T.truthy(Ownership.CanTouch(alice, ent, "physgun"))
         T.falsy(Ownership.CanTouch(bob, ent, "physgun"))
-        bob.group = "superadmin"
+        server.env.OGP.Permissions.Grant(bob, "ogp_core.touch_anything")
         T.truthy(Ownership.CanTouch(bob, ent, "physgun"), "the right ogp_core.touch_anything")
-        bob.group = nil
+        server.env.OGP.Permissions.Unset(bob, "ogp_core.touch_anything")
         server.env.hook.Add("OGP.CanTouch", "test", function(ply, e, action) if action == "use" then return true end end)
         T.truthy(Ownership.CanTouch(bob, ent, "use"))
         T.falsy(Ownership.CanTouch(bob, ent, "tool"))

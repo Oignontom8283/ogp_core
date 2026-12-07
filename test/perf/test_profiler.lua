@@ -185,7 +185,7 @@ return function(T, Mock, root)
         T.contains(server.files[path], "Profile of the server")
     end)
 
-    T.test("ogp_prof drives it all from the console, and refuses a player who is not a super admin", function()
+    T.test("ogp_prof drives it all from the console, and refuses a player without the permission ogp_core.profile", function()
         local world, server, P = setup()
         local env = server.env
         env.Subject = { f = function() world.time = world.time + 0.001 end }
@@ -217,7 +217,13 @@ return function(T, Mock, root)
         local alice = world:NewClient("alice")
         alice:Boot()
         server.env.OGP.Commands.Dispatch("ogp_prof", alice.localPlayer, { "start" })
-        T.falsy(P.IsRunning(), "a player who is not a super admin cannot start it")
+        alice.localPlayer.group = "superadmin"
+        server.env.OGP.Commands.Dispatch("ogp_prof", alice.localPlayer, { "start" })
+        T.falsy(P.IsRunning(), "a player without ogp_core.profile cannot start it, whatever their group")
+        server.env.OGP.Permissions.Grant(alice.localPlayer, "ogp_core.profile")
+        server.env.OGP.Commands.Dispatch("ogp_prof", alice.localPlayer, { "start" })
+        T.truthy(P.IsRunning(), "given the permission")
+        server:Dispatch("ogp_prof", "stop")
     end)
 
     T.test("the profiler commands are suspended: not console commands, not listed, for anyone", function()

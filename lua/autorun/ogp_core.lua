@@ -8,7 +8,7 @@
 if SERVER then AddCSLuaFile() end
 
 OGP = OGP or {}
-OGP.Version = "0.13.0"
+OGP.Version = "0.14.0"
 
 local FOLDER = "ogp_core/"
 
@@ -21,6 +21,7 @@ local MODULES = {
     "addon",
     "commands",
     "keys",
+    "config",
     "players",
     "permissions",
     "actions",
@@ -31,7 +32,6 @@ local MODULES = {
     "world",
     "darkrp",
     "money",
-    "config",
     "loadout",
     "jobs",
     "perf",
