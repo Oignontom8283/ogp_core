@@ -149,9 +149,9 @@ return function(T, Mock, root)
         T.eq(#complete("ogp_thing", " add x"), 0)
     end)
 
-    T.test("the server warns at startup that there are no permissions yet", function()
+    T.test("the server no longer warns at startup about permissions: they exist", function()
         local _, server = setup()
-        T.contains(server:Text(), "OGP has no permission system yet")
+        T.falsy(string.find(server:Text(), "no permission system", 1, true))
     end)
 
     T.test("a suspended command is not a console command, not listed and not sent to clients", function()

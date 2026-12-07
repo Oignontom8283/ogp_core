@@ -5,8 +5,8 @@ local P = OGP.Profiler
 
 local function allowed(ctx)
     if CLIENT or not ctx.ply then return true end
-    if ctx.ply.IsSuperAdmin and ctx.ply:IsSuperAdmin() then return true end
-    ctx.Reply("Only the server console and super admins can profile the server.")
+    if OGP.Permissions.Has(ctx.ply, "ogp_core.profile") then return true end
+    ctx.Reply("You need the permission ogp_core.profile to profile the server.")
     return false
 end
 

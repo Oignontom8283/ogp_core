@@ -37,7 +37,4 @@ Commands._OnRegistered = function(name)
     if #targets > 0 then send(targets, name) end
 end
 
--- There is no permission system for now: anyone who can reach the console can run every command.
-hook.Add("OGP.Ready", "OGP.Commands.Warning", function()
-    OGP.Log.Warn("OGP has no permission system yet: every player can run OGP commands. Only use it on a server you trust.")
-end)
+-- A command that changes the server checks its own permission (ogp_core.config, ogp_core.profile, ogp_core.ranks...).

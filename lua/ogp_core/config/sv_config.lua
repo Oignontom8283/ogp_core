@@ -339,10 +339,10 @@ end)
 
 -- Console ---------------------------------------------------------------------------------------------------------
 
--- Without a permission system, only the server console and the owner of the game may change the configuration.
+-- Changing the configuration needs the permission ogp_core.config (the console and the owner of the game always have it).
 local function mayChange(ctx)
-    if ctx.ply and not ctx.ply:IsListenServerHost() then
-        ctx.Reply("Only the server console and the owner of the game can change the configuration.")
+    if ctx.ply and not OGP.Permissions.Has(ctx.ply, "ogp_core.config") then
+        ctx.Reply("You need the permission ogp_core.config to change the configuration.")
         return false
     end
     return true

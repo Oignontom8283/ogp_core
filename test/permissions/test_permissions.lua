@@ -1,8 +1,10 @@
 return function(T, Mock, root)
-    local function setup()
+    -- source = "cami": an admin mod decides through CAMI (else the groups of the game), as permissions_source = "cami" says
+    local function setup(source)
         local world = Mock.NewWorld(root)
         local server = world:NewServer()
         server:Boot()
+        if source then server.env.OGP.Permissions.Config.permissions_source = source end
         return world, server, server.env.OGP.Permissions
     end
 
@@ -23,8 +25,8 @@ return function(T, Mock, root)
         T.eq(answer(P, owner.localPlayer, "demo.edit")[2], "owner of the game")
     end)
 
-    T.test("without an admin mod the groups decide: super admins by default, admins or everyone if the right says so", function()
-        local world, _, P = setup()
+    T.test("with permissions_source = cami and no admin mod the groups decide: super admins by default, admins or everyone if the right says so", function()
+        local world, _, P = setup("cami")
         P.Register("demo.super", {})
         P.Register("demo.admin", { min = "admin" })
         P.Register("demo.user", { min = "user" })
@@ -42,7 +44,7 @@ return function(T, Mock, root)
     end)
 
     T.test("with CAMI (the layer of DarkRP) the admin mod decides, and the right is declared to it", function()
-        local world, server, P = setup()
+        local world, server, P = setup("cami")
         local env = server.env
         local registered, asked = {}, {}
         env.CAMI = {
@@ -68,7 +70,7 @@ return function(T, Mock, root)
     end)
 
     T.test("an answer that comes later is waited for by Check, and counts as no for Has", function()
-        local world, server, P = setup()
+        local world, server, P = setup("cami")
         local env = server.env
         local pending
         env.CAMI = { RegisterPrivilege = function() end, PlayerHasAccess = function(_, _, callback) pending = callback end }
@@ -121,7 +123,7 @@ return function(T, Mock, root)
     end)
 
     T.test("a right is declared to CAMI when somebody asks, if nothing else did, and CAMI gets the fallback for a right it does not know", function()
-        local world, server, P = setup()
+        local world, server, P = setup("cami")
         P.Register("demo.lazy", { min = "admin" })
         local seen, extra = {}, nil
         server.env.CAMI = {
