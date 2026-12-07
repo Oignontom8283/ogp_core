@@ -10,6 +10,8 @@
 -- What the code gives are the defaults. What the server owner changes (in game with OGP.Jobs.Set, or by hand in
 -- garrysmod/data/ogp/jobs/<id>.json while the server is off) is kept apart, in that file, and wins: an update of the addon
 -- never erases it, and OGP.Jobs.Reset(id) brings the defaults back. A file that cannot be read is reported and ignored.
+-- The server owner also makes jobs of their own, without code: a file garrysmod/data/ogp/jobs/<id>.json that no addon registers is a
+-- whole job (OGP.Jobs.Create writes one, OGP.Jobs.Delete removes it).
 --
 -- Fields of the core:
 --   name (text, required)  description  color {r,g,b}  models {paths}  weapons {classes}  salary (whole, >= 0)
@@ -265,6 +267,15 @@ end
 
 local function fileOf(id) return FOLDER .. id .. ".json" end
 
+Jobs._dataOnly = Jobs._dataOnly or {}
+
+local function giveTeam(id)
+    if not teams[id] then
+        teams[id] = Jobs._nextTeam
+        Jobs._nextTeam = Jobs._nextTeam + 1
+    end
+end
+
 local function readOverrides(id)
     local path = fileOf(id)
     if not file.Exists(path, "DATA") then return nil end
@@ -284,12 +295,66 @@ function Jobs.Register(id, def)
     local checked, why = validate(id, def)
     if not checked then error("job '" .. id .. "': " .. why, 2) end
     Jobs._defaults[id] = deepCopy(def)
-    if not teams[id] then
-        teams[id] = Jobs._nextTeam
-        Jobs._nextTeam = Jobs._nextTeam + 1
-    end
+    Jobs._dataOnly[id] = nil
+    giveTeam(id)
     Jobs._overrides[id] = readOverrides(id)
     Jobs._Rebuild()
+    return true
+end
+
+-- Jobs made by the server owner alone: a file in garrysmod/data/ogp/jobs/ that no code registers is a whole job of its own (it needs at
+-- least a name). Their defaults are nothing but their id as name, so the file holds everything.
+local function dataDefaults(id) return { name = id } end
+
+function Jobs.IsFromData(id) return Jobs._dataOnly[id] == true end
+
+-- Reads the jobs the server owner made in files (called at start and by Reload).
+function Jobs.LoadFiles()
+    for _, name in ipairs((file.Find(FOLDER .. "*.json", "DATA"))) do
+        local id = string.match(name, "^(.-)%.json$")
+        if id and string.match(id, ID_PATTERN) and (not Jobs._defaults[id] or Jobs._dataOnly[id]) then
+            local data = readOverrides(id) -- a file that cannot be read is reported there, and makes no job
+            if data then
+                Jobs._defaults[id] = dataDefaults(id)
+                Jobs._dataOnly[id] = true
+                giveTeam(id)
+                Jobs._overrides[id] = data
+            end
+        end
+    end
+    for id in pairs(Jobs._dataOnly) do
+        if not file.Exists(fileOf(id), "DATA") then
+            Jobs._defaults[id], Jobs._overrides[id], Jobs._dataOnly[id] = nil, nil, nil
+        end
+    end
+end
+
+-- Makes a job of the server owner's (written to its file). Returns true, or false and why.
+function Jobs.Create(id, def)
+    if type(id) ~= "string" or not string.match(id, ID_PATTERN) then return false, "a job id is lowercase letters, digits and underscores" end
+    if Jobs._defaults[id] then return false, "the job '" .. id .. "' already exists" end
+    local ok, why = validate(id, def)
+    if not ok then return false, why end
+    Jobs._defaults[id] = dataDefaults(id)
+    Jobs._dataOnly[id] = true
+    giveTeam(id)
+    local written = deepCopy(def)
+    written.format, written.id = FORMAT, id
+    Jobs._overrides[id] = written
+    Files.WriteJSON(fileOf(id), written)
+    Jobs._Rebuild()
+    hook.Run("OGP.JobEdited", id)
+    return true
+end
+
+-- Deletes a job of the server owner's (a job of an addon cannot be deleted: Reset gives its defaults back).
+function Jobs.Delete(id)
+    if not Jobs._defaults[id] then return false, "no job '" .. tostring(id) .. "'" end
+    if not Jobs._dataOnly[id] then return false, "the job '" .. id .. "' comes from an addon: reset it instead" end
+    file.Delete(fileOf(id))
+    Jobs._dataOnly[id] = nil
+    Jobs.Unregister(id)
+    hook.Run("OGP.JobEdited", id)
     return true
 end
 
@@ -370,9 +435,10 @@ function Jobs.Set(id, changes)
     return true
 end
 
--- Forgets the server owner's changes to a job: the code's defaults again.
+-- Forgets the server owner's changes to a job: the code's defaults again (a job of the server owner's is deleted instead).
 function Jobs.Reset(id)
     if not Jobs._defaults[id] then return false, "no job '" .. tostring(id) .. "'" end
+    if Jobs._dataOnly[id] then return false, "the job '" .. id .. "' is the server owner's: delete it instead" end
     Jobs._overrides[id] = nil
     file.Delete(fileOf(id))
     Jobs._Rebuild()
@@ -383,6 +449,7 @@ end
 -- Reads the files of every job again (after an edit by hand).
 function Jobs.Reload()
     for id in pairs(Jobs._defaults) do Jobs._overrides[id] = readOverrides(id) end
+    Jobs.LoadFiles()
     Jobs._Rebuild()
 end
 
@@ -557,3 +624,9 @@ hook.Add("Think", "OGP.JobsPayday", function()
     nextPayday = now + Config.salary_interval
     Jobs.Payday()
 end)
+
+-- Start -----------------------------------------------------------------------------------------------------------------------
+
+OGP.Permissions.Register("ogp_core.jobs", { description = "Create, change and delete jobs" })
+Jobs.LoadFiles()
+Jobs._Rebuild()
