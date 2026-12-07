@@ -250,4 +250,43 @@ return function(T, Mock, root)
         T.eq(server:Run("PlayerLoadout", client.localPlayer), nil)
         T.eq(server:Run("PlayerSetModel", client.localPlayer), nil)
     end)
+
+    T.test("a file no addon registers is a job of the server owner's, read at start", function()
+        local world, server, Jobs = setup({ noJobs = true, files = {
+            ["ogp/jobs/baker.json"] = '{"format":1,"name":"Baker","salary":30,"default":true}',
+            ["ogp/jobs/nameless.json"] = '{"format":1,"salary":3}',
+            ["ogp/jobs/broken.json"] = '{nope',
+        } })
+        T.eq(Jobs.Get("baker").salary, 30)
+        T.truthy(Jobs.IsFromData("baker"))
+        T.eq(Jobs.Get("nameless").name, "nameless", "the id is the name when there is none")
+        local _, alice = join(world, server, "alice")
+        T.eq(alice.job.Get(), "baker")
+        T.eq(Jobs.Get("broken"), nil)
+    end)
+
+    T.test("the server owner creates, changes and deletes jobs of their own; the jobs of addons are reset, not deleted", function()
+        local _, server, Jobs = setup()
+        T.truthy(Jobs.Create("baker", { name = "Baker", salary = 30 }))
+        T.contains(server.files["ogp/jobs/baker.json"], "Baker")
+        T.falsy(Jobs.Create("baker", { name = "Again" }))
+        T.falsy(Jobs.Create("bad", { salary = -1 }))
+        T.truthy(Jobs.Set("baker", { salary = 35 }))
+        Jobs.Reload()
+        T.eq(Jobs.Get("baker").salary, 35)
+        T.eq(Jobs.Get("baker").name, "Baker", "kept through a reload")
+        T.falsy(Jobs.Reset("baker"))
+        T.falsy(Jobs.Delete("police"))
+        T.truthy(Jobs.Delete("baker"))
+        T.eq(Jobs.Get("baker"), nil)
+        T.eq(server.files["ogp/jobs/baker.json"], nil)
+    end)
+
+    T.test("an addon that registers a job made in a file takes it over: the file becomes its changes", function()
+        local _, _, Jobs = setup({ noJobs = true, files = { ["ogp/jobs/baker.json"] = '{"format":1,"name":"Baker","salary":30}' } })
+        Jobs.Register("baker", { name = "Baker", salary = 10, max = 2 })
+        T.falsy(Jobs.IsFromData("baker"))
+        T.eq(Jobs.Get("baker").salary, 30)
+        T.eq(Jobs.Get("baker").max, 2)
+    end)
 end
