@@ -22,7 +22,7 @@ DB.Migrate("ogp_core.players", {
         return "CREATE TABLE IF NOT EXISTS " .. TABLE .. " (player " .. T.key(64) .. " NOT NULL, name " .. T.key(128) ..
             " NOT NULL, value " .. T.text .. " NOT NULL, updated " .. T.int .. " NOT NULL, PRIMARY KEY (player, name))"
     end,
-})
+}, { [TABLE] = "keyed" })
 
 local function encode(value) return util.TableToJSON({ value }) end
 
@@ -132,6 +132,7 @@ end
 function Storage.IsLoaded(id) return cache[id] ~= nil end
 
 hook.Add("ShutDown", "OGP.Players.Storage", function() Storage.Flush(true) end)
+hook.Add("OGP.DBBeforeSwitch", "OGP.Players.Storage", function() Storage.Flush(true) end)
 
 -- The old files ------------------------------------------------------------------------------------------------------------------
 

@@ -8,10 +8,11 @@ return function(T, Mock, root)
         return world, server, server.env.OGP.DB
     end
 
-    -- A mysqloo that answers from the world's SQLite, typed as mysqloo gives it (numbers as numbers, NULL left out).
+    -- A mysqloo that answers from a SQLite of its own (the MySQL server), typed as mysqloo gives it (numbers as numbers, NULL left
+    -- out). MySQL's AUTO_INCREMENT is read as SQLite's.
     local function fakeMySQL(env, world, opts)
         opts = opts or {}
-        local made = {}
+        local made = { store = OGP_SQLITE_OPEN() }
         env.util.IsBinaryModuleInstalled = function(name) return name == "mysqloo" end
         env.require = function(name)
             if name ~= "mysqloo" then return require(name) end
@@ -26,13 +27,18 @@ return function(T, Mock, root)
                         local q = { text = text }
                         function q:start()
                             made.queries = (made.queries or 0) + 1
-                            local result, err = world.sqlite(text)
+                            local sqliteText = string.gsub(text, "BIGINT PRIMARY KEY AUTO_INCREMENT", "INTEGER PRIMARY KEY AUTOINCREMENT")
+                            local result, err = made.store(sqliteText)
                             if result == false then return self:onError(err) end
                             local data = {}
                             for i, row in ipairs(result or {}) do
                                 data[i] = {}
                                 for k, v in pairs(row) do
-                                    if v ~= "NULL" then data[i][k] = tonumber(v) or v end
+                                    -- mysqloo gives a number for a number column, a string for a text one: a SteamID64 in a VARCHAR
+                                    -- stays text; here, text that a double holds exactly is read as a number column would be
+                                    local n = tonumber(v)
+                                    local exact = n and (#v <= 15 or string.format("%.0f", n) == v)
+                                    if v ~= "NULL" then data[i][k] = exact and n or v end
                                 end
                             end
                             self:onSuccess(data)
@@ -136,6 +142,8 @@ return function(T, Mock, root)
         local rows = DB.QueryNow("SELECT * FROM t")
         T.eq(rows[1].n, "5")
         T.eq(rows[1].maybe, nil)
+        DB.QueryNow("INSERT INTO t VALUES (?, ?)", { 2 ^ 52 + 1, "x", n = 2 })
+        T.eq(DB.QueryNow("SELECT n FROM t WHERE maybe = 'x'")[1].n, "4503599627370497", "a big whole number keeps its digits")
         T.truthy(made.queries >= 3)
 
         -- the password is in the file, never in what is listed (OGP Admin, ogp_config)
@@ -153,5 +161,67 @@ return function(T, Mock, root)
             function(env, w) fakeMySQL(env, w, { fail = "Access denied" }) end)
         T.eq(DB.Driver(), "sqlite")
         T.contains(server:Text(), "Access denied")
+    end)
+
+    T.test("a switch copies every table both ways, writes what waits first, never empties the other side, and is kept in the file", function()
+        local made
+        local world, server, DB = boot(nil, function(env, w) made = fakeMySQL(env, w) end)
+        local env = server.env
+        T.eq(DB.Driver(), "sqlite")
+        T.truthy(DB.Migrate("demo", { function(Ty) return "CREATE TABLE demo_log (id " .. Ty.id .. ", text " .. Ty.text .. " NOT NULL)" end },
+            { demo_log = "append" }))
+        for i = 1, 250 do DB.QueryNow("INSERT INTO demo_log (text) VALUES (?)", { "line " .. i }) end
+        local alice = world:NewClient("alice")
+        alice:Boot()
+        local p = env.OGP.Players.GetByEntity(alice.localPlayer)
+        p:SetData("shop.coins", 77) -- not written yet: the switch writes it first
+
+        local ok, summary = DB.Switch("mysql")
+        T.truthy(ok, tostring(summary))
+        T.eq(DB.Driver(), "mysql")
+        T.eq(summary.tables, 2)
+        T.eq(summary.rows, 251)
+        T.eq(made.store("SELECT COUNT(*) AS n FROM demo_log")[1].n, "250")
+        T.eq(made.store("SELECT value FROM ogp_player_data WHERE name = 'shop.coins'")[1].value, "[77]")
+        T.contains(server.files["ogp_core/database.txt"], "\ndriver = mysql", "kept for the next start")
+        T.eq(p:GetData("shop.coins"), 77, "the player notices nothing")
+        p:SetData("shop.coins", 78)
+        world:Flush()
+        T.eq(made.store("SELECT value FROM ogp_player_data WHERE name = 'shop.coins'")[1].value, "[78]", "writes go to MySQL now")
+
+        -- another server shares the MySQL database: its rows stay, and come along on the way back
+        made.store("INSERT INTO demo_log (text) VALUES ('from the other server')")
+        local back, summary2 = DB.Switch("sqlite")
+        T.truthy(back, tostring(summary2))
+        T.eq(DB.Driver(), "sqlite")
+        T.eq(made.store("SELECT COUNT(*) AS n FROM demo_log")[1].n, "251", "MySQL is not emptied")
+        T.eq(DB.QueryNow("SELECT COUNT(*) AS n FROM demo_log")[1].n, "501", "the log rows are added, with new ids")
+        T.eq(server:Stored(p.id, "shop.coins"), 78, "a keyed row is replaced by the newer one")
+        T.contains(server.files["ogp_core/database.txt"], "\ndriver = sqlite")
+
+        local same, why = DB.Switch("sqlite")
+        T.falsy(same)
+        T.contains(why, "already uses")
+        T.falsy(DB.Switch("postgres"))
+    end)
+
+    T.test("a switch to a MySQL that cannot be reached changes nothing", function()
+        local world, server, DB = boot(nil, function(env, w) fakeMySQL(env, w, { fail = "Access denied" }) end)
+        local ok, why = DB.Switch("mysql")
+        T.falsy(ok)
+        T.contains(why, "Access denied")
+        T.eq(DB.Driver(), "sqlite")
+    end)
+
+    T.test("ogp_db is suspended; it shows the database and switches it", function()
+        local made
+        local world, server, DB = boot(nil, function(env, w) made = fakeMySQL(env, w) end)
+        T.eq(server.commands.ogp_db, nil, "not a console command for now")
+        server:Dispatch("ogp_db", "status")
+        T.contains(server:Text(), "Database: sqlite")
+        T.contains(server:Text(), "ogp_player_data")
+        server:Dispatch("ogp_db", "switch", "mysql")
+        T.contains(server:Text(), "Now using mysql")
+        T.eq(DB.Driver(), "mysql")
     end)
 end

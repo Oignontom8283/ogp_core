@@ -80,6 +80,7 @@ end
 Permissions.Register("ogp_core.config", { description = "Change the configuration files from the console" })
 Permissions.Register("ogp_core.profile", { description = "Profile the server (ogp_prof)" })
 Permissions.Register("ogp_core.ranks", { description = "Manage ranks and give permissions (ogp_rank)" })
+Permissions.Register("ogp_core.database", { description = "See the database and move the data to another one (ogp_db)" })
 
 -- Matching ------------------------------------------------------------------------------------------------------------------
 
