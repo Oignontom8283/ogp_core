@@ -149,4 +149,68 @@ return function(T, Mock, root)
         env.OGP.DB.QueryNow("UPDATE ogp_log SET time = 0")
         T.eq(Log.Purge(), 0, "0: kept forever")
     end)
+
+    T.test("the core records deaths, damage, shots, chat, spawns, money, jobs and ranks, with where it happened", function()
+        local world, server, env, Log = setup()
+        local alice, bob = join(world, "alice"), join(world, "bob")
+        local Players = env.OGP.Players
+        local aliceId, bobId = Players.IdOf(alice), Players.IdOf(bob)
+        local V = env.Vector
+        alice:SetPos(V(0, 0, 0))
+        bob:SetPos(V(300, 40, 0))
+
+        local dmg = {}
+        function dmg:GetAttacker() return alice end
+        function dmg:GetInflictor() return alice end
+        function dmg:GetDamage() return 12.345 end
+        function dmg:GetDamageType() return 2 end
+        server:Run("PostEntityTakeDamage", bob, dmg, true)
+        server:Run("PostEntityTakeDamage", bob, dmg, false) -- blocked: not counted
+        server:Run("PlayerDeath", bob, alice, alice)
+        local traced
+        env.util.TraceLine = function(t) traced = t return { HitPos = env.Vector(t.start.x + 500, t.start.y, t.start.z), Entity = env.NULL } end
+        server:Run("EntityFireBullets", alice, { Src = V(0, 0, 64), Dir = V(1, 0, 0), Num = 1, Damage = 0 })
+        server:Run("PlayerSay", alice, "hello", false)
+        local prop = env.ents.Create("prop_physics")
+        prop:SetModel("models/props_c17/oildrum001.mdl")
+        prop:Spawn()
+        server:Run("PlayerSpawnedProp", alice, "models/props_c17/oildrum001.mdl", prop)
+        local player = Players.GetByEntity(alice)
+        player.money.Add(50, "found")
+        env.OGP.Ranks.Create("vip", { name = "VIP" })
+        env.OGP.Permissions.SetRank(player, "vip")
+        Log.Flush()
+
+        local damage = find(Log, { category = "combat.damage" })
+        T.eq(#damage, 1)
+        T.eq(damage[1].actor, aliceId)
+        T.eq(damage[1].target, bobId)
+        T.eq(damage[1].data.amount, 12.35)
+        T.eq(damage[1].data.from[1], 0, "where the attacker stood")
+        T.eq(damage[1].pos.x, 300, "where the victim was")
+
+        local death = find(Log, { category = "player.death" })[1]
+        T.eq(death.actor, aliceId)
+        T.eq(death.target, bobId)
+
+        local shot = find(Log, { category = "combat.shot" })[1]
+        T.eq(shot.actor, aliceId)
+        T.eq(shot.pos.z, 64, "from the gun")
+        T.eq(shot.data.to[1], 500, "to where the bullet went")
+        T.eq(traced.filter, alice, "the shooter is not what the bullet hits")
+
+        T.eq(find(Log, { category = "chat.say" })[1].data.text, "hello")
+        local spawned = find(Log, { category = "spawn.prop" })[1]
+        T.eq(spawned.data.model, "models/props_c17/oildrum001.mdl")
+        T.eq(spawned.target, "prop_physics#" .. prop:EntIndex())
+        local money = find(Log, { category = "economy.money" })[1]
+        T.eq(money.data.delta, 50)
+        T.eq(money.data.reason, "found")
+        T.eq(find(Log, { category = "admin.rank" })[1].data.rank, "vip")
+        T.eq(#find(Log, { player = bob, category = "combat.*" }), 1, "bob was hurt once")
+
+        Log.SetEnabled("combat.shot", false)
+        server:Run("EntityFireBullets", alice, { Src = V(0, 0, 64), Dir = V(1, 0, 0) })
+        T.eq(Log.Pending(), 0, "a category switched off costs nothing")
+    end)
 end
