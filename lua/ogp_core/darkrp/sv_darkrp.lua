@@ -12,10 +12,21 @@ local KINDS = { generic = 0, error = 1, undo = 2, hint = 3, cleanup = 4 }
 
 util.AddNetworkString("ogp_notice")
 
--- Is the server running DarkRP?
+-- Is the server running DarkRP? Not when an addon only stands in for it (see SetEmulator).
 function DarkRP_.IsRunning()
+    if DarkRP_._emulator then return false end
     return type(DarkRP) == "table" and type(DarkRP.notify) == "function"
 end
+
+-- An addon that gives addons made for DarkRP the functions of DarkRP on top of OGP says so here, before it makes the table
+-- DarkRP: OGP then knows that DarkRP is not the real one, and keeps its own jobs, money and notices.
+function DarkRP_.SetEmulator(name)
+    if type(name) ~= "string" or name == "" then error("OGP.DarkRP.SetEmulator: give the name of the addon", 2) end
+    DarkRP_._emulator = name
+end
+
+-- The name of the addon that stands in for DarkRP, or nil.
+function DarkRP_.GetEmulator() return DarkRP_._emulator end
 
 -- Notices ------------------------------------------------------------------------------------------------------------
 

@@ -53,7 +53,10 @@ Jobs.Config = Config
 Jobs._defaults = Jobs._defaults or {}  -- id -> the definition the code gave
 Jobs._overrides = Jobs._overrides or {} -- id -> what the server owner changed (as in the file)
 Jobs._fields = Jobs._fields or {}       -- "addon.field" -> declaration
-Jobs._nextTeam = Jobs._nextTeam or 1
+-- Teams of the game: OGP numbers its jobs from 501. Below that, an addon may ask for a team of its own when it registers a job
+-- (an addon that stands in for another gamemode needs the same numbers on both sides, from the first line of a shared file).
+Jobs.FIRST_TEAM = 501
+Jobs._nextTeam = Jobs._nextTeam or Jobs.FIRST_TEAM
 local teams = Jobs._teams or {}         -- id -> team index, stable while the server runs
 Jobs._teams = teams
 
@@ -269,7 +272,14 @@ local function fileOf(id) return FOLDER .. id .. ".json" end
 
 Jobs._dataOnly = Jobs._dataOnly or {}
 
-local function giveTeam(id)
+local function giveTeam(id, wanted)
+    if wanted then
+        for other, index in pairs(teams) do
+            if index == wanted and other ~= id then error("the team " .. wanted .. " is already the one of the job '" .. other .. "'", 3) end
+        end
+        teams[id] = wanted
+        return
+    end
     if not teams[id] then
         teams[id] = Jobs._nextTeam
         Jobs._nextTeam = Jobs._nextTeam + 1
@@ -288,15 +298,20 @@ local function readOverrides(id)
 end
 
 -- Declares a job (the defaults; see the top of the file). Registering it again replaces the defaults.
-function Jobs.Register(id, def)
+-- opts.team: the team of the game the job is, from 1 to FIRST_TEAM - 1 (otherwise OGP chooses one).
+function Jobs.Register(id, def, opts)
     if type(id) ~= "string" or not string.match(id, ID_PATTERN) then
         error("a job id is lowercase letters, digits and underscores, got '" .. tostring(id) .. "'", 2)
     end
     local checked, why = validate(id, def)
     if not checked then error("job '" .. id .. "': " .. why, 2) end
+    local wanted = opts and opts.team
+    if wanted ~= nil and not (type(wanted) == "number" and wanted % 1 == 0 and wanted >= 1 and wanted < Jobs.FIRST_TEAM) then
+        error("job '" .. id .. "': the team must be a whole number from 1 to " .. (Jobs.FIRST_TEAM - 1), 2)
+    end
+    giveTeam(id, wanted)
     Jobs._defaults[id] = deepCopy(def)
     Jobs._dataOnly[id] = nil
-    giveTeam(id)
     Jobs._overrides[id] = readOverrides(id)
     Jobs._Rebuild()
     return true

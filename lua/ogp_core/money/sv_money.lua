@@ -176,7 +176,7 @@ end
 
 -- DarkRP calls this just before it stores the new value: `old` is nil the first time, when the player's money is loaded.
 hook.Add("DarkRPVarChanged", "OGP.Money", function(ply, var, old, new)
-    if var ~= "money" or old == nil or new == nil or old == new then return end
+    if not underDarkRP() or var ~= "money" or old == nil or new == nil or old == new then return end -- an emulation of DarkRP shows OGP's own
     local player = OGP.Players.GetByEntity(ply)
     if not player then return end
     record(player, new - old, new, pendingReason or "darkrp")
