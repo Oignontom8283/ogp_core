@@ -36,6 +36,7 @@ local MODULES = {
     "loadout",
     "jobs",
     "perf",
+    "logs",
 }
 
 local function loadFile(path)

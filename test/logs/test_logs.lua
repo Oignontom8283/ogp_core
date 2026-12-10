@@ -1,0 +1,152 @@
+return function(T, Mock, root)
+    local function setup(files)
+        local world = Mock.NewWorld(root)
+        local server = world:NewServer()
+        for path, text in pairs(files or {}) do server.files[path] = text end
+        server:Boot()
+        local env = server.env
+        return world, server, env, env.OGP.Log
+    end
+
+    local function join(world, name)
+        local client = world:NewClient(name)
+        client:Boot()
+        return client.localPlayer
+    end
+
+    local function find(Log, filter)
+        local got
+        Log.Find(filter, function(events) got = events end)
+        return got
+    end
+
+    T.test("a category is declared, switched on or off in logs.txt, and an event of an unknown category is an error", function()
+        local world, server, env, Log = setup()
+        Log.Category("shop.buy", { description = "A player buys something" })
+        Log.Category("shop.look", { description = "A player looks at the shop", enabled = false })
+        T.truthy(Log.IsEnabled("shop.buy"))
+        T.falsy(Log.IsEnabled("shop.look"))
+        T.truthy(Log.Write("shop.buy", { data = { item = "pistol" } }))
+        T.falsy(Log.Write("shop.look", {}), "off: nothing is kept")
+        T.raises(function() Log.Write("shop.nothing", {}) end, "was not declared")
+        T.raises(function() Log.Category("nodot", {}) end, "area.what")
+        world:Flush()
+        T.contains(server.files["ogp_core/logs.txt"], "shop_buy = true")
+        T.contains(server.files["ogp_core/logs.txt"], "shop_look = false")
+
+        T.truthy(Log.SetEnabled("shop.buy", false))
+        T.falsy(Log.IsEnabled("shop.buy"))
+        server:EditFile("ogp_core/logs.txt", string.gsub(server.files["ogp_core/logs.txt"], "shop_look = false", "shop_look = true"))
+        env.OGP.Config.Get("ogp_core/logs").Reload()
+        T.truthy(Log.IsEnabled("shop.look"), "a change by hand is followed")
+        env.OGP.Config.Get("ogp_core/logs").Set("enabled", false)
+        T.falsy(Log.IsEnabled("shop.look"), "the main switch stops everything")
+    end)
+
+    T.test("events wait in memory and go to the database together, in one transaction, in chunks", function()
+        local world, server, env, Log = setup()
+        Log.Category("demo.tick", {})
+        local before = server:CountQueries("BEGIN")
+        for i = 1, 250 do Log.Write("demo.tick", { data = { i = i } }) end
+        T.eq(Log.Pending(), 250)
+        T.eq(server:CountQueries("INSERT INTO ogp_log"), 0, "nothing written yet")
+        Log.Flush()
+        T.eq(Log.Pending(), 0)
+        T.eq(server:CountQueries("BEGIN") - before, 1, "one transaction")
+        T.eq(server:CountQueries("INSERT INTO ogp_log"), 3, "100 rows a statement")
+        local n
+        Log.Count({ category = "demo.tick" }, function(c) n = c end)
+        T.eq(n, 250)
+        Log.Write("demo.tick", {})
+        server:Run("ShutDown")
+        Log.Count({ category = "demo.tick" }, function(c) n = c end)
+        T.eq(n, 251, "what waits is written at shutdown")
+    end)
+
+    T.test("searching: by category or family, player, time, place, text; newest first, with paging", function()
+        local world, server, env, Log = setup()
+        local alice, bob = join(world, "alice"), join(world, "bob")
+        local aliceId = env.OGP.Players.IdOf(alice)
+        Log.Category("combat.damage", {})
+        Log.Category("combat.death", {})
+        Log.Category("chat.say", {})
+        local V = env.Vector
+        Log.Write("combat.damage", { actor = alice, target = bob, pos = V(100, 0, 0), data = { weapon = "weapon_pistol", amount = 20 } })
+        world.time = world.time + 1
+        Log.Write("combat.death", { actor = alice, target = bob, pos = V(110, 0, 0), data = { weapon = "weapon_pistol" } })
+        world.time = world.time + 1
+        Log.Write("chat.say", { actor = bob, pos = V(5000, 0, 0), data = { text = "ouch" } })
+        Log.Flush()
+
+        local all = find(Log, {})
+        T.eq(#all, 3)
+        T.eq(all[1].category, "chat.say", "newest first")
+        T.eq(all[3].category, "combat.damage")
+        T.eq(all[3].actor, aliceId)
+        T.eq(all[3].data.amount, 20)
+        T.eq(all[3].pos.x, 100)
+        T.eq(all[3].map, "gm_test")
+        T.eq(all[3].server, "main")
+        T.truthy(all[1].time > all[3].time, "to the millisecond")
+
+        T.eq(#find(Log, { category = "combat.*" }), 2, "a family")
+        T.eq(#find(Log, { category = { "combat.death", "chat.say" } }), 2, "a list")
+        T.eq(#find(Log, { category = "combat" }), 0, "an exact name is exact")
+        T.eq(#find(Log, { player = bob }), 3, "as actor or target")
+        T.eq(#find(Log, { actor = bob }), 1)
+        T.eq(#find(Log, { target = env.OGP.Players.IdOf(bob) }), 2)
+        T.eq(#find(Log, { near = { pos = V(105, 0, 0), radius = 50 } }), 2, "close to a place")
+        T.eq(#find(Log, { text = "ouch" }), 1, "a word in the details")
+        T.eq(#find(Log, { text = "%" }), 3, "% is not a wildcard there")
+        T.eq(#find(Log, { from = all[2].time }), 2)
+        T.eq(#find(Log, { to = all[3].time }), 1)
+
+        local page = find(Log, { limit = 2 })
+        T.eq(#page, 2)
+        local rest = find(Log, { limit = 2, before = page[2].id })
+        T.eq(#rest, 1)
+        T.eq(rest[1].category, "combat.damage")
+        local oldest = find(Log, { order = "asc", limit = 1 })
+        T.eq(oldest[1].category, "combat.damage")
+
+        local groups
+        Log.Group({}, "category", function(g) groups = g end)
+        T.eq(#groups, 3)
+        T.eq(groups[1].key, "chat.say")
+        T.eq(groups[1].count, 1)
+        Log.Group({ category = "combat.*" }, "minute", function(g) groups = g end)
+        T.eq(#groups, 1)
+        T.eq(groups[1].count, 2)
+        T.eq(groups[1].key % 60000, 0, "the start of the minute")
+        T.raises(function() Log.Group({}, "color", function() end) end, "group by")
+    end)
+
+    T.test("an entity that is not a player is written as its class and index", function()
+        local world, server, env, Log = setup()
+        Log.Category("demo.spawn", {})
+        local prop = env.ents.Create("prop_physics")
+        prop:Spawn()
+        Log.Write("demo.spawn", { actor = "console", target = prop })
+        Log.Flush()
+        local e = find(Log, {})[1]
+        T.eq(e.actor, "console")
+        T.eq(e.target, "prop_physics#" .. prop:EntIndex())
+        T.eq(e.pos, nil)
+        T.eq(e.data, nil)
+    end)
+
+    T.test("events older than retention_days are removed", function()
+        local world, server, env, Log = setup()
+        Log.Category("demo.tick", {})
+        Log.Write("demo.tick", {})
+        Log.Flush()
+        env.OGP.DB.QueryNow("UPDATE ogp_log SET time = ?", { Log.Now() - 31 * 86400000 })
+        Log.Write("demo.tick", {})
+        Log.Flush()
+        T.eq(Log.Purge(), 1)
+        T.eq(#find(Log, {}), 1)
+        env.OGP.Config.Get("ogp_core/logs").Set("retention_days", 0)
+        env.OGP.DB.QueryNow("UPDATE ogp_log SET time = 0")
+        T.eq(Log.Purge(), 0, "0: kept forever")
+    end)
+end
