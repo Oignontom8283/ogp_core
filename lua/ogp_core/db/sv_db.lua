@@ -1,0 +1,269 @@
+-- The database of OGP: what the server writes often and reads by query (the data of players, the logs...). Ranks, jobs and settings
+-- stay in files that people and programs edit, and that are read again without a restart.
+--
+-- By default it is the game's own SQLite (garrysmod/sv.db). With driver = "mysql" in garrysmod/data/ogp_core/database.txt and the
+-- module mysqloo installed (garrysmod/lua/bin), it is a MySQL or MariaDB server, which several servers can share.
+--
+--   OGP.DB.Query("SELECT value FROM my_table WHERE id = ? AND n > ?", { id, 3 }, function(rows, err) end)
+--   local rows, err = OGP.DB.QueryNow("SELECT ...", { ... })      -- waits for the answer: at start, or when it cannot wait
+--   OGP.DB.Transaction({ { "INSERT ...", { a, b } }, { "UPDATE ...", { c } } }, function(ok, err) end)
+--   OGP.DB.Migrate("my_addon", { function(T) return "CREATE TABLE ..." end, ... })   -- the tables of an addon, step by step
+--
+-- Values go in the text of a query only through `?`: they are escaped by the driver (a string, a number, true/false as 1/0, nil as
+-- NULL). A row is a table column -> value; every value comes back as a string, and NULL as nil (with SQLite a text "NULL" too).
+-- The callback of Query runs at once with SQLite, later with MySQL: code must not count on either.
+
+OGP.DB = OGP.DB or {}
+local DB = OGP.DB
+local Log = OGP.Log
+
+local Config = OGP.Config.File("database", { addon = "ogp_core" })
+Config.Add("driver", "sqlite", "Where the data of players and the logs go: sqlite (the game's sv.db) or mysql (needs the module mysqloo)",
+    { enum = { "sqlite", "mysql" } })
+Config.Add("host", "127.0.0.1", "MySQL: the address of the server", { category = "mysql" })
+Config.Add("port", 3306, "MySQL: the port", { category = "mysql", min = 1, max = 65535, integer = true })
+Config.Add("database", "ogp", "MySQL: the name of the database", { category = "mysql" })
+Config.Add("user", "ogp", "MySQL: the user", { category = "mysql" })
+Config.Add("password", "", "MySQL: the password (never shown nor sent to players)", { category = "mysql", secret = true })
+DB.Config = Config
+
+-- Drivers -----------------------------------------------------------------------------------------------------------------------------
+
+local function rowsOf(list, nullText)
+    local rows = {}
+    for i, row in ipairs(list or {}) do
+        local out = {}
+        for column, value in pairs(row) do
+            if value ~= nil and not (nullText and value == "NULL") then out[column] = tostring(value) end
+        end
+        rows[i] = out
+    end
+    return rows
+end
+
+local SQLite = { name = "sqlite" }
+
+function SQLite.escape(text) return sql.SQLStr(text) end
+
+function SQLite.run(text)
+    local result = sql.Query(text)
+    if result == false then return nil, tostring(sql.LastError() or "unknown error") end
+    return rowsOf(result, true)
+end
+
+function SQLite.query(text, callback) callback(SQLite.run(text)) end
+function SQLite.queryNow(text) return SQLite.run(text) end
+
+function SQLite.transaction(texts, callback)
+    local _, beginErr = SQLite.run("BEGIN")
+    if beginErr then return callback(false, beginErr) end
+    for _, text in ipairs(texts) do
+        local _, err = SQLite.run(text)
+        if err then
+            SQLite.run("ROLLBACK")
+            return callback(false, err)
+        end
+    end
+    local _, err = SQLite.run("COMMIT")
+    callback(err == nil, err)
+end
+
+local MySQL = { name = "mysql" }
+
+function MySQL.escape(text) return "'" .. MySQL.db:escape(tostring(text)) .. "'" end
+
+function MySQL.query(text, callback)
+    local q = MySQL.db:query(text)
+    function q.onSuccess(_, data) callback(rowsOf(data)) end
+    function q.onError(_, err) callback(nil, tostring(err)) end
+    q:start()
+    return q
+end
+
+function MySQL.queryNow(text)
+    local rows, err, done
+    local q = MySQL.query(text, function(r, e) rows, err, done = r, e, true end)
+    if not done then q:wait() end
+    if not done then return nil, "no answer from MySQL" end
+    return rows, err
+end
+
+function MySQL.transaction(texts, callback)
+    local db = MySQL.db
+    if not db.createTransaction then -- an old mysqloo: one after another
+        local i = 0
+        local function nextOne(_, err)
+            if err then return callback(false, err) end
+            i = i + 1
+            if not texts[i] then return callback(true) end
+            MySQL.query(texts[i], nextOne)
+        end
+        return nextOne()
+    end
+    local t = db:createTransaction()
+    for _, text in ipairs(texts) do t:addQuery(db:query(text)) end
+    function t.onSuccess() callback(true) end
+    function t.onError(_, err) callback(false, tostring(err)) end
+    t:start()
+end
+
+-- Connects to MySQL at once (the server waits: the tables must be there before anything is read). Returns true, or false and why.
+local function connectMySQL()
+    if util.IsBinaryModuleInstalled and not util.IsBinaryModuleInstalled("mysqloo") then
+        return false, "the module mysqloo is not installed (garrysmod/lua/bin/gmsv_mysqloo_*.dll or .so)"
+    end
+    local ok, err = pcall(require, "mysqloo")
+    if not ok or not mysqloo then return false, "the module mysqloo could not be loaded: " .. tostring(err) end
+    local db = mysqloo.connect(Config.host, Config.user, Config.password, Config.database, Config.port)
+    local failed
+    function db.onConnectionFailed(_, why) failed = tostring(why) end
+    db:connect()
+    db:wait()
+    if failed then return false, "could not connect to " .. Config.host .. ":" .. Config.port .. ": " .. failed end
+    if db.setAutoReconnect then db:setAutoReconnect(true) end
+    if db.setCharacterSet then db:setCharacterSet("utf8mb4") end
+    MySQL.db = db
+    return true
+end
+
+local driver = SQLite
+
+-- Chooses the driver from the settings. With MySQL asked for and not reachable, the server says so loudly and uses SQLite: the data
+-- written meanwhile stays in sv.db.
+function DB.Connect()
+    driver = SQLite
+    if Config.driver == "mysql" then
+        local ok, why = connectMySQL()
+        if ok then
+            driver = MySQL
+            Log.Info("Database: MySQL %s:%d/%s", Config.host, Config.port, Config.database)
+        else
+            Log.Banner("OGP: MySQL IS NOT USED", {
+                why,
+                "The data of players and the logs go to the game's SQLite (sv.db) until this is fixed.",
+                "Settings: garrysmod/data/ogp_core/database.txt",
+            })
+        end
+    end
+    hook.Run("OGP.DBConnected", driver.name)
+    return driver.name
+end
+
+function DB.Driver() return driver.name end
+function DB.IsMySQL() return driver == MySQL end
+
+-- Queries ---------------------------------------------------------------------------------------------------------------------------
+
+local function literal(value)
+    local kind = type(value)
+    if value == nil then return "NULL" end
+    if kind == "boolean" then return value and "1" or "0" end
+    if kind == "number" then
+        if value ~= value or value == math.huge or value == -math.huge then error("OGP.DB: a number must be finite", 4) end
+        -- "%.0f", not "%d": the game's LuaJIT loses a whole number above 32 bits with "%d"
+        if value % 1 == 0 and math.abs(value) < 2 ^ 53 then return string.format("%.0f", value) end
+        return string.format("%.17g", value)
+    end
+    if kind == "string" then return driver.escape(value) end
+    error("OGP.DB: a value is a string, a number, true/false or nil, got " .. kind, 4)
+end
+
+-- The text of a query with its values in place of the `?`.
+function DB.Bind(text, params)
+    if type(text) ~= "string" then error("OGP.DB: the query must be text", 3) end
+    params = params or {}
+    local count = select(2, string.gsub(text, "%?", ""))
+    local given = params.n or table.maxn(params)
+    if count ~= given then error(string.format("OGP.DB: the query has %d '?' but %d values were given", count, given), 3) end
+    local i = 0
+    return (string.gsub(text, "%?", function()
+        i = i + 1
+        return literal(params[i])
+    end))
+end
+
+local function report(text, err)
+    Log.Error("Database error: %s\n    in: %s", tostring(err), string.sub(text, 1, 300))
+end
+
+-- Runs a query; callback(rows) or callback(nil, err). Without a callback an error is only logged.
+function DB.Query(text, params, callback)
+    local bound = DB.Bind(text, params)
+    driver.query(bound, function(rows, err)
+        if err then report(bound, err) end
+        if callback then callback(rows, err) end
+    end)
+end
+
+-- Runs a query and waits for the answer: rows, or nil and err. With MySQL the server stops until it comes: keep it for the start
+-- and for what cannot wait.
+function DB.QueryNow(text, params)
+    local bound = DB.Bind(text, params)
+    local rows, err = driver.queryNow(bound)
+    if err then report(bound, err) end
+    return rows, err
+end
+
+-- Runs queries as one: all of them or none. statements: list of { text, params }. callback(ok, err).
+function DB.Transaction(statements, callback)
+    local texts = {}
+    for i, statement in ipairs(statements) do
+        texts[i] = DB.Bind(statement[1], statement[2])
+    end
+    if #texts == 0 then
+        if callback then callback(true) end
+        return
+    end
+    driver.transaction(texts, function(ok, err)
+        if not ok then report(table.concat(texts, "; "), err) end
+        if callback then callback(ok, err) end
+    end)
+end
+
+-- Tables ----------------------------------------------------------------------------------------------------------------------------
+
+-- The types of a column, the same words for both drivers:
+--   T.id          a whole number the database counts up (the key of a table)
+--   T.key(n)      text of at most n characters that can be a key or indexed (n up to 190)
+--   T.text        long text (JSON...)
+--   T.int, T.real a whole number (64 bits), a decimal number
+function DB.Types()
+    if driver == MySQL then
+        return { id = "BIGINT PRIMARY KEY AUTO_INCREMENT", text = "MEDIUMTEXT", int = "BIGINT", real = "DOUBLE",
+            key = function(n) return "VARCHAR(" .. math.floor(n) .. ")" end }
+    end
+    return { id = "INTEGER PRIMARY KEY AUTOINCREMENT", text = "TEXT", int = "INTEGER", real = "REAL",
+        key = function(n) return "VARCHAR(" .. math.floor(n) .. ")" end }
+end
+
+local SCHEMA = "ogp_schema"
+
+local function schemaVersion(owner)
+    local rows = DB.QueryNow("SELECT version FROM " .. SCHEMA .. " WHERE owner = ?", { owner })
+    return rows and rows[1] and tonumber(rows[1].version) or 0
+end
+
+-- Brings the tables of `owner` (an addon id) up to date: steps[i] is a function(T) that returns the SQL of step i (a text, or a list
+-- of texts), run once, in order, at once. Never change a step that was published: add one. Returns true, or false and why.
+function DB.Migrate(owner, steps)
+    if type(owner) ~= "string" or owner == "" then error("OGP.DB.Migrate: give the id of the addon", 2) end
+    local T = DB.Types()
+    local _, err = DB.QueryNow("CREATE TABLE IF NOT EXISTS " .. SCHEMA .. " (owner " .. T.key(64) .. " PRIMARY KEY, version " .. T.int .. " NOT NULL)")
+    if err then return false, err end
+    local version = schemaVersion(owner)
+    for i = version + 1, #steps do
+        local texts = steps[i](T)
+        if type(texts) == "string" then texts = { texts } end
+        for _, text in ipairs(texts) do
+            local _, stepErr = DB.QueryNow(text)
+            if stepErr then
+                Log.Error("Database: step %d of '%s' failed: %s", i, owner, stepErr)
+                return false, stepErr
+            end
+        end
+        DB.QueryNow("REPLACE INTO " .. SCHEMA .. " (owner, version) VALUES (?, ?)", { owner, i })
+    end
+    return true
+end
+
+DB.Connect()
