@@ -117,10 +117,27 @@ function MySQL.transaction(texts, callback, wait)
     if wait and not done and t.wait then t:wait() end
 end
 
+-- The file the game loads for the binary module `name` on this server: the game picks it by its own system and build, so this is
+-- the one to put in garrysmod/lua/bin/ (".dll" on Linux too). Returns the file name and the system in words.
+function DB.ModuleFile(name)
+    local is64 = jit and (jit.arch == "x64" or jit.arch == "arm64")
+    local suffix, words
+    if system and system.IsLinux and system.IsLinux() then
+        suffix, words = is64 and "linux64" or "linux", is64 and "Linux 64-bit" or "Linux 32-bit"
+    elseif system and system.IsOSX and system.IsOSX() then
+        suffix, words = is64 and "osx64" or "osx", is64 and "macOS 64-bit" or "macOS 32-bit"
+    else
+        suffix, words = is64 and "win64" or "win32", is64 and "Windows 64-bit" or "Windows 32-bit"
+    end
+    return "gmsv_" .. name .. "_" .. suffix .. ".dll", words
+end
+
 -- Connects to MySQL at once (the server waits: the tables must be there before anything is read). Returns true, or false and why.
 local function connectMySQL()
     if util.IsBinaryModuleInstalled and not util.IsBinaryModuleInstalled("mysqloo") then
-        return false, "the module mysqloo is not installed (garrysmod/lua/bin/gmsv_mysqloo_*.dll or .so)"
+        local fileName, words = DB.ModuleFile("mysqloo")
+        return false, "the module mysqloo is not installed: this server (" .. words .. ") needs garrysmod/lua/bin/" .. fileName ..
+            " (from github.com/FredyH/MySQLOO, Releases)"
     end
     local ok, err = pcall(require, "mysqloo")
     if not ok or not mysqloo then return false, "the module mysqloo could not be loaded: " .. tostring(err) end

@@ -105,11 +105,20 @@ return function(T, Mock, root)
         T.eq(DB.QueryNow("SELECT version FROM ogp_schema WHERE owner = 'shop'")[1].version, "3", "a failed step is not counted")
     end)
 
-    T.test("with MySQL asked for and no module, the server says so loudly and uses SQLite", function()
-        local world, server, DB = boot({ ["ogp_core/database.txt"] = 'driver = "mysql"\n' })
+    T.test("with MySQL asked for and no module, the server says so loudly, names the file it needs, and uses SQLite", function()
+        local world, server, DB = boot({ ["ogp_core/database.txt"] = 'driver = "mysql"\n' }, function(env)
+            env.util.IsBinaryModuleInstalled = function() return false end
+            env.system = { IsLinux = function() return true end, IsOSX = function() return false end }
+            env.jit = { arch = "x64" }
+        end)
         T.eq(DB.Driver(), "sqlite")
         T.contains(server:Text(), "MySQL IS NOT USED")
-        T.contains(server:Text(), "mysqloo")
+        T.contains(server:Text(), "Linux 64-bit")
+        T.contains(server:Text(), "garrysmod/lua/bin/gmsv_mysqloo_linux64.dll")
+        local env = server.env
+        env.system = { IsLinux = function() return false end, IsOSX = function() return false end }
+        env.jit = { arch = "x86" }
+        T.eq(DB.ModuleFile("mysqloo"), "gmsv_mysqloo_win32.dll")
     end)
 
     T.test("with mysqloo, queries go to MySQL with its settings; its typed values come back as strings", function()
