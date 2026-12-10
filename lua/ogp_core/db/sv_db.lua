@@ -88,9 +88,17 @@ function MySQL.queryNow(text)
     return rows, err
 end
 
-function MySQL.transaction(texts, callback)
+-- wait: the server stops until it is done (at shutdown, nothing must be lost).
+function MySQL.transaction(texts, callback, wait)
     local db = MySQL.db
     if not db.createTransaction then -- an old mysqloo: one after another
+        if wait then
+            for _, text in ipairs(texts) do
+                local _, err = MySQL.queryNow(text)
+                if err then return callback(false, err) end
+            end
+            return callback(true)
+        end
         local i = 0
         local function nextOne(_, err)
             if err then return callback(false, err) end
@@ -102,9 +110,11 @@ function MySQL.transaction(texts, callback)
     end
     local t = db:createTransaction()
     for _, text in ipairs(texts) do t:addQuery(db:query(text)) end
-    function t.onSuccess() callback(true) end
-    function t.onError(_, err) callback(false, tostring(err)) end
+    local done = false
+    function t.onSuccess() done = true callback(true) end
+    function t.onError(_, err) done = true callback(false, tostring(err)) end
     t:start()
+    if wait and not done and t.wait then t:wait() end
 end
 
 -- Connects to MySQL at once (the server waits: the tables must be there before anything is read). Returns true, or false and why.
@@ -205,7 +215,8 @@ function DB.QueryNow(text, params)
 end
 
 -- Runs queries as one: all of them or none. statements: list of { text, params }. callback(ok, err).
-function DB.Transaction(statements, callback)
+-- With wait = true the server waits for the end (with MySQL too): for the shutdown.
+function DB.Transaction(statements, callback, wait)
     local texts = {}
     for i, statement in ipairs(statements) do
         texts[i] = DB.Bind(statement[1], statement[2])
@@ -217,7 +228,7 @@ function DB.Transaction(statements, callback)
     driver.transaction(texts, function(ok, err)
         if not ok then report(table.concat(texts, "; "), err) end
         if callback then callback(ok, err) end
-    end)
+    end, wait)
 end
 
 -- Tables ----------------------------------------------------------------------------------------------------------------------------

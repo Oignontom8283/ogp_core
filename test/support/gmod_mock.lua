@@ -496,6 +496,19 @@ local function newRealm(world, isServer, name)
         function sql.Begin() sql.Query("BEGIN;") end
         function sql.Commit() sql.Query("COMMIT;") end
         function sql.LastError() return sql.m_strError end
+
+        -- What the database holds for a player's key (players/sv_storage.lua), decoded; nil when there is no row.
+        function r:Stored(id, key)
+            local rows = world.sqlite("SELECT value FROM ogp_player_data WHERE player = " .. sql.SQLStr(id) .. " AND name = " .. sql.SQLStr(key))
+            if not rows then return nil end
+            return jsonDecode(rows[1].value)[1]
+        end
+        -- How many queries so far started with `prefix` ("REPLACE", "SELECT"...).
+        function r:CountQueries(prefix)
+            local n = 0
+            for _, text in ipairs(r.queries) do if string.sub(text, 1, #prefix) == prefix then n = n + 1 end end
+            return n
+        end
     end
 
     env.file = {}
