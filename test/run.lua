@@ -20,6 +20,7 @@ local suites = {
     "keys/test_network",
     "keys/test_bindings",
     "db/test_db",
+    "logs/test_logs",
     "players/test_players",
     "players/test_storage",
     "permissions/test_permissions",
