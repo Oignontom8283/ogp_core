@@ -2,7 +2,7 @@ OGP.Players = OGP.Players or {}
 local Players = OGP.Players
 local Objects = OGP.Objects
 
-local DATA_FORMAT = 1
+local Storage = Players.Storage
 local DATA_KEY_PATTERN = "^[a-z][a-z0-9_]*%.[a-z0-9_.]+$"
 
 -- PlayerRecord is anyone known by id, connected or not. Player is a PlayerRecord who is connected right
@@ -16,7 +16,6 @@ OGP.PlayerRecord, OGP.Player = PlayerRecord, Player
 
 Players._online = {}     -- id -> Player (connected)
 Players._offline = {}    -- id -> PlayerRecord (not connected)
-local dataCache = {}     -- id -> data table, while loaded
 
 -- Identity ---------------------------------------------------------------------------------------
 
@@ -29,10 +28,6 @@ local function idOf(ply)
     return ply:SteamID64() or ("unknown_" .. ply:EntIndex())
 end
 Players.IdOf = idOf
-
-local function dataFile(id)
-    return "ogp/players/" .. string.gsub(id, "[^%w_]", "_") .. ".json"
-end
 
 -- An offline record that is asked for something only a connected player has says so clearly.
 PlayerRecord._missing = function(self, key)
@@ -109,36 +104,6 @@ end
 function PlayerRecord:GetId() return self.id end
 function PlayerRecord:IsOnline() return false end
 
-local function loadData(id)
-    if dataCache[id] then return dataCache[id] end
-    local file = OGP.Files.ReadJSON(dataFile(id), DATA_FORMAT)
-    dataCache[id] = file and type(file.data) == "table" and file.data or {}
-    return dataCache[id]
-end
-
-local function saveData(id)
-    return OGP.Files.WriteJSON(dataFile(id), { format = DATA_FORMAT, data = loadData(id) })
-end
-
--- A change made with Player:SetData is written to the file on the next tick, once for any number of changes.
-local dirty, flushScheduled = {}, false
-
-local function flush()
-    flushScheduled = false
-    for id in pairs(dirty) do
-        dirty[id] = nil
-        saveData(id)
-    end
-end
-
-local function markDirty(id)
-    dirty[id] = true
-    if not flushScheduled then
-        flushScheduled = true
-        timer.Simple(0, flush)
-    end
-end
-
 local function checkDataKey(key)
     if type(key) ~= "string" or not string.match(key, DATA_KEY_PATTERN) then
         error("player data keys look like '<addon>.<name>', got '" .. tostring(key) .. "'", 3)
@@ -152,12 +117,12 @@ local function checkDataValue(value)
     end
 end
 
--- Saved data of anyone, connected or not, read and written asynchronously: the callback receives
--- (ok, value) on the next tick. For a connected player, GetData and SetData below are simpler.
+-- Saved data of anyone, connected or not, read and written asynchronously (in the database, players/sv_storage.lua): the callback
+-- receives (ok, value) on the next tick or later. For a connected player, GetData and SetData below are simpler.
 function PlayerRecord:ReadData(key, callback)
     checkDataKey(key)
     local id = self.id
-    timer.Simple(0, function() callback(true, loadData(id)[key]) end)
+    timer.Simple(0, function() Storage.Read(id, key, callback) end)
 end
 
 function PlayerRecord:WriteData(key, value, callback)
@@ -165,19 +130,19 @@ function PlayerRecord:WriteData(key, value, callback)
     checkDataValue(value)
     local id = self.id
     timer.Simple(0, function()
-        loadData(id)[key] = value
-        dirty[id] = nil
-        local ok = saveData(id)
-        if callback then callback(ok, ok and nil or "could not write the player file") end
+        Storage.Set(id, key, value)
+        Storage.Flush(false, function(ok, err)
+            if callback then callback(ok, ok and nil or ("could not write the data: " .. tostring(err))) end
+        end)
     end)
 end
 
--- Saved data of a connected player, read and written at once; the file follows on the next tick. Keys are
+-- Saved data of a connected player, read and written at once; the database follows on the next tick. Keys are
 -- "<addon>.<name>"; values are strings, numbers, booleans or tables (call SetData again after changing a table).
 -- Most addons declare their saved variables with Players.RegisterData instead.
 function Player:GetData(key, default)
     checkDataKey(key)
-    local value = loadData(self.id)[key]
+    local value = Storage.Load(self.id)[key]
     if value == nil then return default end
     return value
 end
@@ -185,8 +150,7 @@ end
 function Player:SetData(key, value)
     checkDataKey(key)
     checkDataValue(value)
-    loadData(self.id)[key] = value
-    markDirty(self.id)
+    Storage.Set(self.id, key, value)
 end
 
 local FIELD_PATTERN = "^[a-z][a-z0-9_]*$"
@@ -311,7 +275,8 @@ end
 -- Lifecycle -------------------------------------------------------------------------------------
 
 hook.Add("PlayerInitialSpawn", "OGP.Players", function(ply)
-    Players.GetByEntity(ply)
+    local player = Players.GetByEntity(ply)
+    if player then Storage.Load(player.id) end -- usually read already (player_connect); GetData then answers from memory
 end)
 
 hook.Add("PlayerDisconnected", "OGP.Players", function(ply)
@@ -319,13 +284,20 @@ hook.Add("PlayerDisconnected", "OGP.Players", function(ply)
     local online = Players._online[id]
     if online and rawget(online, "_entity") == ply then
         Players._online[id] = nil
-        if dirty[id] then
-            dirty[id] = nil
-            saveData(id)
-        end
-        dataCache[id] = nil
+        Storage.Forget(id)
     end
 end)
+
+-- The data of a player is read as soon as they start to connect, so that it is there when they spawn (with MySQL, the server
+-- would otherwise wait for it then).
+if gameevent and gameevent.Listen then
+    gameevent.Listen("player_connect")
+    hook.Add("player_connect", "OGP.Players.Storage", function(data)
+        if tonumber(data.bot) == 1 or not util.SteamIDTo64 then return end
+        local id = util.SteamIDTo64(tostring(data.networkid or ""))
+        if id and id ~= "0" then Storage.Preload(id) end
+    end)
+end
 
 -- Console ---------------------------------------------------------------------------------------
 

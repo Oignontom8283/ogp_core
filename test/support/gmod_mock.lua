@@ -459,6 +459,58 @@ local function newRealm(world, isServer, name)
         if ok then return result end
     end
 
+    -- sql: the game's SQLite (sv.db), on the server. A real SQLite in memory (local/scripts/fake_sqlite.py), one per world, so that
+    -- it outlives a new server as sv.db does; the helpers are those of lua/includes/util/sql.lua.
+    if isServer and OGP_SQLITE_OPEN then
+        world.sqlite = world.sqlite or OGP_SQLITE_OPEN()
+        local sql = {}
+        env.sql = sql
+        r.queries = {}
+        function sql.Query(text)
+            r.queries[#r.queries + 1] = text
+            local result, err = world.sqlite(text)
+            if result == false then sql.m_strError = err return false end
+            return result
+        end
+        function sql.SQLStr(value, noQuotes)
+            local text = string.gsub(tostring(value), "'", "''")
+            local zero = string.find(text, "\0", 1, true)
+            if zero then text = string.sub(text, 1, zero - 1) end
+            if noQuotes then return text end
+            return "'" .. text .. "'"
+        end
+        env.SQLStr = sql.SQLStr
+        function sql.TableExists(name)
+            return sql.Query("SELECT name FROM sqlite_master WHERE name=" .. sql.SQLStr(name) .. " AND type='table'") and true or false
+        end
+        function sql.QueryRow(text, row)
+            local result = sql.Query(text)
+            if result then return result[row or 1] end
+            return result
+        end
+        function sql.QueryValue(text)
+            local result = sql.QueryRow(text)
+            if result then local _, v = next(result) return v end
+            return result
+        end
+        function sql.Begin() sql.Query("BEGIN;") end
+        function sql.Commit() sql.Query("COMMIT;") end
+        function sql.LastError() return sql.m_strError end
+
+        -- What the database holds for a player's key (players/sv_storage.lua), decoded; nil when there is no row.
+        function r:Stored(id, key)
+            local rows = world.sqlite("SELECT value FROM ogp_player_data WHERE player = " .. sql.SQLStr(id) .. " AND name = " .. sql.SQLStr(key))
+            if not rows then return nil end
+            return jsonDecode(rows[1].value)[1]
+        end
+        -- How many queries so far started with `prefix` ("REPLACE", "SELECT"...).
+        function r:CountQueries(prefix)
+            local n = 0
+            for _, text in ipairs(r.queries) do if string.sub(text, 1, #prefix) == prefix then n = n + 1 end end
+            return n
+        end
+    end
+
     env.file = {}
     function env.file.CreateDir(dir) r.dirs[dir] = true end
     function env.file.Exists(path) return r.files[path] ~= nil end

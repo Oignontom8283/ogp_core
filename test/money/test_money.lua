@@ -35,7 +35,7 @@ return function(T, Mock, root)
         player.money.Add(40)
         T.eq(player:GetData("ogp_money.balance"), 40)
         world:Flush()
-        T.contains(server.files["ogp/players/" .. player.id .. ".json"], "ogp_money.balance")
+        T.truthy(server:Stored(player.id, "ogp_money.balance"))
     end)
 
     bothWays("add, take, set and has", function(_, _, _, player)
