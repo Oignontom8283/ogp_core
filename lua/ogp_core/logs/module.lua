@@ -3,4 +3,5 @@ return {
     "sv_logs.lua",
     "sv_events.lua",
     "sv_positions.lua",
+    "sv_console.lua",
 }
