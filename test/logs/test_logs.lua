@@ -213,4 +213,50 @@ return function(T, Mock, root)
         server:Run("EntityFireBullets", alice, { Src = V(0, 0, 64), Dir = V(1, 0, 0) })
         T.eq(Log.Pending(), 0, "a category switched off costs nothing")
     end)
+
+    T.test("positions are taken for the living players who moved or turned, and a scene brings events and positions together", function()
+        local world, server, env, Log = setup()
+        local alice, bob = join(world, "alice"), join(world, "bob")
+        local V = env.Vector
+        for _, ply in ipairs({ alice, bob }) do
+            ply.alive, ply.health, ply.eye = true, 100, { p = 0, y = 0, r = 0 }
+            function ply:EyeAngles() return self.eye end
+        end
+        alice:SetPos(V(0, 0, 0))
+        bob:SetPos(V(1000, 0, 0))
+        T.eq(Log.SamplePositions(), 2, "the first time, everyone")
+        world.time = world.time + 1
+        T.eq(Log.SamplePositions(), 0, "nobody moved")
+        alice:SetPos(V(4, 0, 0))
+        T.eq(Log.SamplePositions(), 0, "a few units are not a move")
+        alice:SetPos(V(100, 0, 0))
+        bob.eye = { p = 0, y = 90, r = 0 }
+        world.time = world.time + 1
+        T.eq(Log.SamplePositions(), 2, "one walked, the other turned")
+        bob.alive = false
+        world.time = world.time + 1
+        T.eq(Log.SamplePositions(), 0, "the dead are not followed")
+
+        Log.Category("demo.boom", {})
+        Log.Write("demo.boom", { actor = alice, pos = V(100, 0, 0) })
+        Log.Flush()
+        Log.FlushPositions()
+
+        local positions
+        Log.Positions({}, function(p) positions = p end)
+        local aliceId = env.OGP.Players.IdOf(alice)
+        T.eq(#positions[aliceId], 2)
+        T.eq(positions[aliceId][2].pos.x, 100)
+        T.eq(positions[aliceId][1].health, 100)
+        T.truthy(positions[aliceId][1].time < positions[aliceId][2].time, "oldest first")
+
+        local scene
+        Log.Scene({ time = Log.Now(), before = 5000 }, function(s) scene = s end)
+        T.eq(#scene.events, 1)
+        T.eq(scene.events[1].category, "demo.boom")
+        T.eq(#scene.positions[env.OGP.Players.IdOf(bob)], 2)
+
+        env.OGP.DB.QueryNow("UPDATE ogp_log_pos SET time = 0")
+        T.eq(Log.PurgePositions(), 4)
+    end)
 end
