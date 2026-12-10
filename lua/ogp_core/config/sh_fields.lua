@@ -7,6 +7,8 @@
 --   enum      one of a list of values: option enum = { "easy", "normal", "hard" }
 --   key       a keyboard key: type = "key"; the default is an OGP.Key code, the file shows its name ("F6")
 --
+-- Any kind takes secret = true (a password): the value is in the file, but never shown in a list or sent anywhere.
+--
 -- Every check returns ok, value-or-message, so that false and nil values are never mistaken for errors.
 
 OGP.Config = OGP.Config or {}
@@ -88,7 +90,7 @@ function Fields.Define(key, default, description, opts)
     local field = {
         key = key, description = description or "", category = category, section = table.concat(category, "."), type = kind,
         min = opts.min, max = opts.max, recommendedMin = opts.recommendedMin, recommendedMax = opts.recommendedMax,
-        integer = opts.integer == true, maxLength = opts.maxLength, enum = opts.enum,
+        integer = opts.integer == true, maxLength = opts.maxLength, enum = opts.enum, secret = opts.secret == true,
     }
 
     if kind == "number" then

@@ -283,9 +283,13 @@ function Config.File(name, opts)
         local list = {}
         for _, entry in ipairs(state.order) do
             local f = entry.field
+            local value, shown = entry.value, Fields.Show(f, entry.value)
+            if f.secret then -- a password: whether it is set, never what it is
+                value, shown = nil, (entry.value == f.default) and "(not set)" or "(hidden)"
+            end
             list[#list + 1] = {
-                key = entry.key, value = entry.value, default = f.default, description = f.description, section = f.section,
-                shown = Fields.Show(f, entry.value), defaultShown = Fields.Show(f, f.default),
+                key = entry.key, value = value, default = f.default, description = f.description, section = f.section,
+                shown = shown, defaultShown = Fields.Show(f, f.default), secret = f.secret or nil,
                 type = f.type, min = f.min, max = f.max, recommendedMin = f.recommendedMin, recommendedMax = f.recommendedMax,
                 enum = f.enum, integer = f.integer,
             }
