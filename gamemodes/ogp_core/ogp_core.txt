@@ -1,0 +1,7 @@
+"ogp_core"
+{
+	"base"		"sandbox"
+	"title"		"OGP Core"
+	"category"	"other"
+	"menusystem"	"1"
+}
