@@ -38,6 +38,7 @@ local MODULES = {
     "perf",
     "logs",
     "cmd",
+    "rules",
 }
 
 local function loadFile(path)
