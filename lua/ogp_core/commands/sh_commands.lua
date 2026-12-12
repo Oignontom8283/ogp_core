@@ -63,11 +63,17 @@ local function names(tbl)
     return list
 end
 
--- Local commands first, then the server's (on a client).
-function Commands.List()
+-- May this player see the command in their list? (On the server, a command that needs a permission is for those who have it.)
+local function visible(def, ply)
+    if not (SERVER and ply and def.permission and OGP.Permissions) then return true end
+    return OGP.Permissions.Has(ply, def.permission)
+end
+
+-- Local commands first, then the server's (on a client). On the server, `ply` limits the list to what they may use.
+function Commands.List(ply)
     local list = {}
     for _, name in ipairs(names(Commands._defs)) do
-        if not Commands._defs[name].suspended then
+        if not Commands._defs[name].suspended and visible(Commands._defs[name], ply) then
             list[#list + 1] = { info = describe(Commands._defs[name]), remote = false }
         end
     end
@@ -93,12 +99,15 @@ function Commands.HelpLines(name)
     else
         lines[#lines + 1] = "Usage: " .. info.name .. (info.usage ~= "" and (" " .. info.usage) or "")
     end
+    if info.aliases and #info.aliases > 0 then lines[#lines + 1] = "Also: ogp_" .. table.concat(info.aliases, ", ogp_") end
+    if info.consoleOnly then lines[#lines + 1] = "Only from the server console." end
+    if info.permission then lines[#lines + 1] = "Permission: " .. info.permission end
     return lines
 end
 
-function Commands.ListLines()
+function Commands.ListLines(ply)
     local lines = { "OGP commands (use '<command> help' or 'ogp_help <command>' for details):" }
-    for _, entry in ipairs(Commands.List()) do
+    for _, entry in ipairs(Commands.List(ply)) do
         lines[#lines + 1] = string.format("  %-20s %s%s", entry.info.name, entry.info.help, entry.remote and " (server)" or "")
     end
     local suspended = Commands.SuspendedCount()
@@ -270,13 +279,25 @@ Commands.Register("ogp_help", {
     usage = "[command]",
     run = function(ctx, args)
         if not args[1] then
-            printLines(ctx, Commands.ListLines())
+            printLines(ctx, Commands.ListLines(ctx.ply))
             return
         end
         local name = string.lower(args[1])
+        name = string.gsub(name, "^[/!%.]", "")
         if not string.match(name, "^ogp_") then name = "ogp_" .. name end
+        name = Commands._alias[name] or name
         if Commands.IsSuspended(name) then ctx.Reply("%s is suspended for now.", name) return end
+        local def = Commands._defs[name]
+        if def and not visible(def, ctx.ply) then
+            ctx.Reply("You may not use %s (it needs the permission %s).", name, def.permission)
+            return
+        end
         local lines = Commands.HelpLines(name)
-        if lines then printLines(ctx, lines) else ctx.Reply("Unknown command '%s'. Try: ogp_help", args[1]) end
+        if lines then printLines(ctx, lines) return end
+        local found = {}
+        for _, entry in ipairs(Commands.List(ctx.ply)) do found[#found + 1] = string.sub(entry.info.name, 5) end
+        local hits = {}
+        for _, hit in ipairs(OGP.Fuzzy and OGP.Fuzzy.Rank(args[1], found, nil, 4) or {}) do hits[#hits + 1] = hit.item end
+        ctx.Reply("Unknown command '%s'.%s Try: ogp_help", args[1], #hits > 0 and (" Did you mean " .. table.concat(hits, ", ") .. "?") or "")
     end,
 })

@@ -9,16 +9,23 @@ return function(T, Mock, root)
 
     local BARREL = "models/props_c17/oildrum001.mdl"
 
-    T.test("all the world-interaction commands are suspended, not console commands", function()
-        local _, server = setup()
+    T.test("the world-interaction commands are console commands, for those who have the permission", function()
+        local world, server = setup()
         for _, name in ipairs({ "ogp_entity", "ogp_prop", "ogp_npc", "ogp_world", "ogp_player" }) do
-            T.eq(server.commands[name], nil, name)
-            T.truthy(server.env.OGP.Commands.IsSuspended(name), name)
+            T.truthy(server.commands[name], name)
+            T.falsy(server.env.OGP.Commands.IsSuspended(name), name)
         end
         server:Command("ogp_help")
         for _, name in ipairs({ "ogp_entity", "ogp_prop", "ogp_npc", "ogp_world", "ogp_player" }) do
-            T.falsy(string.find(server:Text(), name, 1, true), name .. " must not be listed")
+            T.contains(server:Text(), name, name .. " is listed for the console")
         end
+        local alice = world:NewClient("alice")
+        alice:Boot()
+        alice:Command("ogp_help")
+        T.falsy(string.find(alice:Text(), "ogp_prop", 1, true), "a player without the permission does not see it")
+        alice:ClearOutput()
+        alice:Command("ogp_prop", "list")
+        T.contains(alice:Text(), "You need the permission ogp_core.world.")
     end)
 
     T.test("the commands that stay available", function()
@@ -52,6 +59,7 @@ return function(T, Mock, root)
         local alice = world:NewClient("alice")
         alice:Boot()
         alice.localPlayer.eyeHit = env.Vector(100, 200, 0)
+        env.OGP.Permissions.Grant(alice.localPlayer, "ogp_core.world")
         alice:ServerDispatch("ogp_prop", "spawn", BARREL, "freeze")
         local prop = env.OGP.Props.Find()[1]
         T.eq(tostring(prop:GetPosition()), "100 200 16")

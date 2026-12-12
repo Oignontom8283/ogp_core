@@ -1,8 +1,7 @@
--- Console (suspended for now) ----------------------------------------------------------------------
+-- Console ----------------------------------------------------------------------
 
 OGP.Commands.Register("ogp_actions", {
     help = "List and run the actions that addons offer",
-    suspended = true,
     subcommands = {
         list = {
             help = "List the actions and the key that triggers each", usage = "[addon]",

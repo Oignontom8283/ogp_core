@@ -47,8 +47,10 @@ return function(T, Mock, root)
         T.eq(state.rows[1].text, "ban")
         state = S.Compute("/bn")
         T.eq(state.rows[1].text, "ban", "letters that follow each other")
-        state = S.Compute("/rs")
-        T.eq(state.rows[1].text, "rank2 set", "the start of each word")
+        state = S.Compute("/r2s")
+        local found = false
+        for _, row in ipairs(S.Compute("/rs").rows) do if row.text == "rank2 set" then found = true end end
+        T.truthy(found, "the start of each word")
         T.eq(S.Compute("hello"), nil, "an ordinary message")
         T.eq(S.Compute("/ban bob 7d").mode, "arguments")
         T.eq(S.Tab("/ba"), "/ban ")

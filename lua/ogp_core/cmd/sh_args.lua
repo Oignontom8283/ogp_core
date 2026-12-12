@@ -91,6 +91,7 @@ function Args.Check(list)
 end
 
 function Args.Hint(spec)
+    spec = normalize(spec)
     local t = Args._types[spec.type]
     local text = t and t.hint and t.hint(spec) or ("<" .. spec.name .. ">")
     if spec.optional then text = "[" .. string.gsub(string.gsub(text, "^<", ""), ">$", "") .. "]" end
@@ -100,7 +101,7 @@ end
 -- "<target> <length> [reason]"
 function Args.Usage(list)
     local parts = {}
-    for _, spec in ipairs(list or {}) do parts[#parts + 1] = Args.Hint(spec) end
+    for _, spec in ipairs(list or {}) do parts[#parts + 1] = Args.Hint(normalize(spec)) end
     return table.concat(parts, " ")
 end
 
@@ -117,6 +118,7 @@ function Args.Parse(list, words, ctx, flags)
     end
     local pos = 1
     for i, spec in ipairs(list) do
+        spec = normalize(spec)
         local t = Args._types[spec.type]
         if not t then return nil, "the argument '" .. spec.name .. "' has an unknown type", i end
         local text
@@ -148,9 +150,9 @@ end
 -- What can come at the argument being typed: the words typed so far (the last one may be partial). Returns a list of strings.
 function Args.Complete(list, words, ctx)
     local index = math.max(#words, 1)
-    local spec = list[index]
+    local spec = list[index] and normalize(list[index])
     if not spec then
-        local last = list[#list]
+        local last = list[#list] and normalize(list[#list])
         if last and (Args._types[last.type].rest or last.rest) then spec = last else return {} end
     end
     local t = Args._types[spec.type]

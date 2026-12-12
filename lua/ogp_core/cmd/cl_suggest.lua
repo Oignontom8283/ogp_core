@@ -16,6 +16,20 @@ net.Receive("ogp_cmd_list", function()
     for i = 1, n do list[i] = util.JSONToTable(net.ReadString()) end
     Suggest.list = list
     cache = {}
+    -- ogp_help on this client knows the server's commands from the same list
+    local remote = {}
+    for _, e in ipairs(list) do
+        local function usageOf(args, fallback)
+            if fallback and fallback ~= "" then return fallback end
+            local parts = {}
+            for _, a in ipairs(args or {}) do parts[#parts + 1] = a.h end
+            return table.concat(parts, " ")
+        end
+        local info = { name = "ogp_" .. e.n, help = e.h, usage = usageOf(e.args), subs = {}, aliases = e.a }
+        for _, s in ipairs(e.subs or {}) do info.subs[#info.subs + 1] = { name = s.n, help = s.h, usage = usageOf(s.args, s.u) } end
+        remote["ogp_" .. e.n] = info
+    end
+    OGP.Commands._remote = remote
 end)
 
 net.Receive("ogp_cmd_complete", function()

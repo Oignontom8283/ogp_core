@@ -55,9 +55,11 @@ return function(T, Mock, root)
             end,
         }
         P.Register("ogp_ui.hud_layout", { description = "Save the HUD for everyone", min = "admin" })
-        T.eq(registered[1].Name, "OGP_ogp_ui_hud_layout")
-        T.eq(registered[1].MinAccess, "admin")
-        T.eq(registered[1].Description, "Save the HUD for everyone")
+        local hud
+        for _, r in ipairs(registered) do if r.Name == "OGP_ogp_ui_hud_layout" then hud = r end end
+        T.truthy(hud, "declared to CAMI")
+        T.eq(hud.MinAccess, "admin")
+        T.eq(hud.Description, "Save the HUD for everyone")
 
         local alice = world:NewClient("alice")
         alice:Boot()
@@ -65,7 +67,7 @@ return function(T, Mock, root)
         T.eq(P.Has(alice.localPlayer, "ogp_ui.hud_layout"), false)
         alice.localPlayer.granted = true
         T.eq(P.Has(alice.localPlayer, "ogp_ui.hud_layout"), true)
-        T.eq(asked[1], "OGP_ogp_ui_hud_layout")
+        T.eq(asked[#asked], "OGP_ogp_ui_hud_layout")
         T.eq(answer(P, alice.localPlayer, "ogp_ui.hud_layout")[2], "the admin mod")
     end)
 
@@ -133,9 +135,12 @@ return function(T, Mock, root)
         local alice = world:NewClient("alice")
         alice:Boot()
         T.eq(P.Has(alice.localPlayer, "demo.lazy"), true)
-        T.eq(seen[1], "OGP_demo_lazy", "declared at the first question")
+        local declared = 0
+        for _, name in ipairs(seen) do if name == "OGP_demo_lazy" then declared = declared + 1 end end
+        T.eq(declared, 1, "declared at the first question")
         T.eq(extra.Fallback, "admin", "and the group that has it is given as the fallback")
+        local before = #seen
         P.Has(alice.localPlayer, "demo.lazy")
-        T.eq(#seen, 1)
+        T.eq(#seen, before, "and only once")
     end)
 end

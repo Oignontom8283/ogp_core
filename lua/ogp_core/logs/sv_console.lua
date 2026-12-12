@@ -42,7 +42,6 @@ end
 
 OGP.Commands.Register("ogp_logs", {
     help = "Search the logs and choose what is recorded",
-    suspended = true,
     subcommands = {
         categories = {
             help = "Every category, on or off",

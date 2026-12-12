@@ -338,10 +338,10 @@ local function parseNumber(ctx, text, what)
     return value
 end
 
--- Suspended for now: the world API is tested on a real server through the test addon's keys.
+-- Manage players (permission ogp_core.players); the flat commands (/goto, /bring, /slay...) are in cmd/sv_player_commands.lua.
 OGP.Commands.Register("ogp_player", {
     help = "Inspect and manage players",
-    suspended = true,
+    permission = "ogp_core.players",
     subcommands = {
         list = {
             help = "List the connected players",

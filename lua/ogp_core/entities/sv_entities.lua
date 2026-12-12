@@ -241,7 +241,7 @@ Entities._console = {
 
 OGP.Commands.Register("ogp_entity", {
     help = "List, inspect, spawn and remove entities",
-    suspended = true,
+    permission = "ogp_core.world",
     subcommands = {
         list = {
             help = "List entities", usage = "[class | npc_*] [spawned]",
