@@ -8,7 +8,7 @@
 if SERVER then AddCSLuaFile() end
 
 OGP = OGP or {}
-OGP.Version = "0.21.0"
+OGP.Version = "0.22.0"
 
 local FOLDER = "ogp_core/"
 
