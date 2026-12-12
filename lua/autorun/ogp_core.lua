@@ -41,6 +41,7 @@ local MODULES = {
     "rules",
     "mod",
     "tickets",
+    "spam",
 }
 
 local function loadFile(path)

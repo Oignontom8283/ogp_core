@@ -690,6 +690,11 @@ local function newRealm(world, isServer, name)
     function env.net.Broadcast() send("all") end
     function env.net.SendToServer() send("server") end
     function env.net.Receive(netName, fn) r.receivers[netName] = fn end
+    -- the game calls net.Incoming for each message that comes in; the mock reads the name it keeps for the message being delivered
+    function env.net.Incoming(len, ply)
+        local fn = r.receivers[r.incomingName]
+        if fn then fn(len, ply) end
+    end
     -- net.BytesWritten: the size of the message being written, in bytes and in bits (an error when none is started, as in the game)
     function env.net.BytesWritten()
         if not current then error("net.BytesWritten: no message started") end
@@ -828,7 +833,10 @@ function Mock.NewWorld(root, opts)
         local fn = receiverRealm.receivers[msg.name]
         if not fn then return end
         receiverRealm.beginReading(msg.data)
-        if receiverRealm.isServer then fn(#msg.data, ply) else fn(#msg.data) end
+        if receiverRealm.isServer then
+            receiverRealm.incomingName = msg.name
+            receiverRealm.env.net.Incoming(#msg.data, ply)
+        else fn(#msg.data) end
     end
 
     -- The end of a server tick: entities removed during it really go.

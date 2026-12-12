@@ -151,6 +151,7 @@ function Commands.Dispatch(name, ply, args, via)
     local def = Commands._defs[Commands._alias[name] or name]
     if not def then return end
     name = def.name
+    if SERVER and ply and OGP.Spam and not OGP.Spam.Allow(ply, "command") then return end
     local ctx = newContext(ply, via)
     args = args or {}
 

@@ -24,6 +24,7 @@ local suites = {
     "rules/test_rules",
     "mod/test_mod",
     "tickets/test_tickets",
+    "spam/test_spam",
     "keys/test_registry",
     "keys/test_network",
     "keys/test_bindings",

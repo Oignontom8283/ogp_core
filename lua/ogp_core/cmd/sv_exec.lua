@@ -42,6 +42,7 @@ local pending = {} -- actor -> { code, run, expires, text }
 
 local function newCode() return string.format("%04d", math.random(0, 9999)) end
 
+function Exec.Prefix() return Config.chat_prefix end
 function Exec.Pending(ctx) return pending[actorKey(ctx)] end
 
 -- Asks `ctx` to repeat with a code before `go` runs. Returns the code.

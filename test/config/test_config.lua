@@ -306,7 +306,7 @@ mode = normal
         T.eq(env.OGP.Config.File("demo"), first)
         T.eq(env.OGP.Config.Get("demo"), first)
         T.eq(env.OGP.Config.Get("nothing"), nil)
-        T.eq(table.concat(env.OGP.Config.List(), ","), "demo,ogp_core,ogp_core/database,ogp_core/logs,ogp_core/moderation,ogp_core/rules,ogp_core/tickets", "the core has its own files")
+        T.eq(table.concat(env.OGP.Config.List(), ","), "demo,ogp_core,ogp_core/database,ogp_core/logs,ogp_core/moderation,ogp_core/rules,ogp_core/spam,ogp_core/tickets", "the core has its own files")
         T.eq(first.Path(), "demo/config.txt")
     end)
 
@@ -475,7 +475,7 @@ mode = normal
         world:Flush()
         T.truthy(server.files["shop/prices.txt"])
         T.eq(env.OGP.Config.Get("shop/prices"), other)
-        T.eq(table.concat(env.OGP.Config.List(), ","), "ogp_core,ogp_core/database,ogp_core/logs,ogp_core/moderation,ogp_core/rules,ogp_core/tickets,shop,shop/prices")
+        T.eq(table.concat(env.OGP.Config.List(), ","), "ogp_core,ogp_core/database,ogp_core/logs,ogp_core/moderation,ogp_core/rules,ogp_core/spam,ogp_core/tickets,shop,shop/prices")
     end)
 
     T.test("a file kept in the old ogp/config folder is moved to the addon's folder once, intact", function()
