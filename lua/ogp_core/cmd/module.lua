@@ -7,5 +7,6 @@ return {
     "sv_args.lua",
     "sv_exec.lua",
     "sv_suggest.lua",
+    "sv_player_commands.lua",
     "cl_suggest.lua",
 }

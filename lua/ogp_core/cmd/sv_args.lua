@@ -416,9 +416,29 @@ listType("map", function()
     return out
 end, { label = "map", value = function(e) return e.id end })
 
-listType("weapon", function()
+local function weaponClasses()
     local out, seen = {}, {}
-    for class in pairs(list.Get("Weapon") or {}) do if not seen[class] then seen[class] = true out[#out + 1] = { id = class } end end
+    local registered = list and list.Get and list.Get("Weapon") or {}
+    for class in pairs(registered) do if not seen[class] then seen[class] = true out[#out + 1] = { id = class } end end
     table.sort(out, function(a, b) return a.id < b.id end)
     return out
-end, { label = "weapon", value = function(e) return e.id end })
+end
+
+-- A weapon class: one the game lists (the spawn menu), or any class that looks like one (weapon_...).
+Args.Register("weapon", {
+    realm = "server",
+    parse = function(text)
+        local lower = string.lower(text)
+        for _, e in ipairs(weaponClasses()) do if string.lower(e.id) == lower then return e.id end end
+        if string.match(lower, "^weapon_[a-z0-9_]+$") then return lower end
+        local hits = Fuzzy.Rank(text, weaponClasses(), function(e) return e.id end, 3)
+        local names = {}
+        for _, h in ipairs(hits) do names[#names + 1] = h.item.id end
+        return nil, "no weapon '" .. text .. "'" .. (#names > 0 and (" (did you mean " .. table.concat(names, ", ") .. "?)") or "")
+    end,
+    complete = function(text)
+        local out = {}
+        for _, h in ipairs(Fuzzy.Rank(text, weaponClasses(), function(e) return e.id end, 12)) do out[#out + 1] = h.item.id end
+        return out
+    end,
+})

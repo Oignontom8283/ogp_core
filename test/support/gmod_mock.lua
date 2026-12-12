@@ -318,6 +318,14 @@ local function newPlayer(name)
     function p:Kill() self.alive, self.health = false, 0 end
     function p:Spawn() self.alive, self.health = true, self.maxHealth end
     function p:Freeze(b) self.frozen = b end
+    function p:GodEnable() self.god = true end
+    function p:GodDisable() self.god = false end
+    function p:HasGodMode() return self.god == true end
+    function p:SetMoveType(t) self.moveType = t end
+    function p:GetMoveType() return self.moveType or 2 end
+    function p:SteamID() return "STEAM_0:0:" .. tostring(math.floor((tonumber(string.sub(self.steamid64, 9)) or 0) / 2)) end
+    function p:Kick(reason) self.kicked = reason or "" self.valid = false end
+    function p:IPAddress() return "127.0.0." .. tostring(self.index or 1) .. ":27005" end
     function p:IsFrozen() return self.frozen end
     function p:Give(weapon) self.weapons[#self.weapons + 1] = { GetClass = function() return weapon end } end
     function p:StripWeapons() self.weapons = {} end
@@ -355,6 +363,7 @@ local function newRealm(world, isServer, name)
         end,
     }, { __index = string })
     env.SERVER = isServer
+    env.MOVETYPE_NOCLIP, env.MOVETYPE_WALK = 8, 2
     env.CLIENT = not isServer
     env.BUTTON_CODE_LAST = 159
     env.KEY_NONE = 0
