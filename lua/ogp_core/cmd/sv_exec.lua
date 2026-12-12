@@ -71,7 +71,7 @@ Commands.Register("ogp_confirm", {
             return
         end
         pending[key] = nil
-        p.go()
+        p.go(ctx)
     end,
 })
 
@@ -142,14 +142,16 @@ function Exec.Run(target, ctx, words, name, def)
         end
     end
 
-    local function go()
-        local ok, err = pcall(target.run, ctx, values)
+    -- runCtx: where the answer goes when the command was waiting for a confirmation (the one who confirms, maybe through another interface)
+    local function go(runCtx)
+        runCtx = runCtx or ctx
+        local ok, err = pcall(target.run, runCtx, values)
         if not ok then
-            ctx.Reply("Error: %s", tostring(err))
+            runCtx.Reply("Error: %s", tostring(err))
             OGP.Log.Error("command '%s' failed: %s", name, tostring(err))
-            logRun(target, ctx, name, words, "error: " .. tostring(err))
+            logRun(target, runCtx, name, words, "error: " .. tostring(err))
         else
-            logRun(target, ctx, name, words, "ok")
+            logRun(target, runCtx, name, words, "ok")
         end
     end
 
