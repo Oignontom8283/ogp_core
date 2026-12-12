@@ -194,6 +194,21 @@ function Exec.Chat(ply, text)
     return true
 end
 
+-- Runs a line as a command for a player, as an interface does ("ban Bob 7d rude", "/ban Bob 7d", "ogp_ban Bob 7d"): the same permission,
+-- immunity, confirmation and log as the chat. Each line of the answer goes to sink(line). Returns false and why when it is not a command.
+function Exec.RunLine(ply, line, sink, via)
+    local words = Args.Split(tostring(line or ""))
+    local first = words[1] and string.lower(words[1])
+    if not first then return false, "empty command" end
+    local prefix = Config.chat_prefix
+    if string.sub(first, 1, #prefix) == prefix then first = string.sub(first, #prefix + 1) end
+    local def = Commands._defs[first] or Commands._defs["ogp_" .. first] or Commands._defs[Commands._alias[first] or ""]
+    if not def or def.suspended then return false, "no command '" .. first .. "'" end
+    table.remove(words, 1)
+    Commands.Dispatch(def.name, ply, words, via or "interface", sink)
+    return true
+end
+
 hook.Add("PlayerSay", "OGP.Commands.Chat", function(ply, text)
     if Exec.Chat(ply, text) then return "" end
 end)
