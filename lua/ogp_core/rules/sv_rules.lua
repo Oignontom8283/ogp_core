@@ -184,6 +184,7 @@ Rules.Send = send
 OGP.Net.OnReady("ogp_rules", send)
 local soon = false
 function Rules._Tell()
+    hook.Run("OGP.RulesChanged")
     if soon then return end
     soon = true
     timer.Simple(0.1, function()

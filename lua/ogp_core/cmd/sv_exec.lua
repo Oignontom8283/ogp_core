@@ -71,7 +71,7 @@ Commands.Register("ogp_confirm", {
             return
         end
         pending[key] = nil
-        p.go()
+        p.go(ctx)
     end,
 })
 
@@ -142,14 +142,16 @@ function Exec.Run(target, ctx, words, name, def)
         end
     end
 
-    local function go()
-        local ok, err = pcall(target.run, ctx, values)
+    -- runCtx: where the answer goes when the command was waiting for a confirmation (the one who confirms, maybe through another interface)
+    local function go(runCtx)
+        runCtx = runCtx or ctx
+        local ok, err = pcall(target.run, runCtx, values)
         if not ok then
-            ctx.Reply("Error: %s", tostring(err))
+            runCtx.Reply("Error: %s", tostring(err))
             OGP.Log.Error("command '%s' failed: %s", name, tostring(err))
-            logRun(target, ctx, name, words, "error: " .. tostring(err))
+            logRun(target, runCtx, name, words, "error: " .. tostring(err))
         else
-            logRun(target, ctx, name, words, "ok")
+            logRun(target, runCtx, name, words, "ok")
         end
     end
 
@@ -191,6 +193,21 @@ function Exec.Chat(ply, text)
     if not def or def.suspended or def.chat == false then return false end
     table.remove(words, 1)
     Commands.Dispatch(def.name, ply, words, "chat")
+    return true
+end
+
+-- Runs a line as a command for a player, as an interface does ("ban Bob 7d rude", "/ban Bob 7d", "ogp_ban Bob 7d"): the same permission,
+-- immunity, confirmation and log as the chat. Each line of the answer goes to sink(line). Returns false and why when it is not a command.
+function Exec.RunLine(ply, line, sink, via)
+    local words = Args.Split(tostring(line or ""))
+    local first = words[1] and string.lower(words[1])
+    if not first then return false, "empty command" end
+    local prefix = Config.chat_prefix
+    if string.sub(first, 1, #prefix) == prefix then first = string.sub(first, #prefix + 1) end
+    local def = Commands._defs[first] or Commands._defs["ogp_" .. first] or Commands._defs[Commands._alias[first] or ""]
+    if not def or def.suspended then return false, "no command '" .. first .. "'" end
+    table.remove(words, 1)
+    Commands.Dispatch(def.name, ply, words, via or "interface", sink)
     return true
 end
 

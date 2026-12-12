@@ -182,4 +182,26 @@ return function(T, Mock, root)
         T.contains(alice:Text(), "[OGP] bob was kicked")
         T.falsy(string.find(bob:Text(), "bob was kicked", 1, true))
     end)
+    T.test("an interface runs a line as a command for a player and gets the lines of the answer", function()
+        local _, server, join, OGP = setup()
+        local alice = join("alice")
+        join("bob")
+        local lines = {}
+        local function sink(line) lines[#lines + 1] = line end
+        T.eq(OGP.Commands.Exec.RunLine(alice.localPlayer, "greet bob", sink, "admin"), true)
+        T.contains(lines[1], "You need the permission test.use.")
+        OGP.Permissions.Grant(alice.localPlayer, "test.use")
+        lines = {}
+        OGP.Commands.Exec.RunLine(alice.localPlayer, "/greet bob 2", sink)
+        T.eq(lines[1], "hello bob x2")
+        lines = {}
+        OGP.Commands.Exec.RunLine(alice.localPlayer, "ogp_hi bob", sink)
+        T.eq(lines[1], "hello bob x1")
+        T.eq(alice:Text(), "", "nothing went to the chat of the player")
+        local ok, why = OGP.Commands.Exec.RunLine(alice.localPlayer, "nonsense", sink)
+        T.eq(ok, false) T.contains(why, "no command 'nonsense'")
+        lines = {}
+        OGP.Commands.Exec.RunLine(alice.localPlayer, "db switch mysql", sink)
+        T.contains(lines[1], "only works from the server console")
+    end)
 end

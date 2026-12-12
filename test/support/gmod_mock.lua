@@ -311,6 +311,7 @@ local function newPlayer(name)
     function p:Health() return self.health end
     function p:SetHealth(h) self.health = h end
     function p:GetMaxHealth() return self.maxHealth end
+    function p:Ping() return self.ping or 12 end
     function p:Armor() return self.armor end
     function p:SetArmor(a) self.armor = a end
     function p:GetPos() return self.pos end
@@ -398,7 +399,7 @@ local function newRealm(world, isServer, name)
     function env.ErrorNoHalt(...) r.output[#r.output + 1] = table.concat({ ... }) end
     function env.IsValid(o) return type(o) == "table" and o.IsValid ~= nil and o:IsValid() end
     -- the game's additions to math (the rest is Lua's)
-    env.math = setmetatable({ Round = function(x, places) local k = 10 ^ (places or 0) return math.floor(x * k + 0.5) / k end }, { __index = math })
+    env.math = setmetatable({ Clamp = function(v, lo, hi) return math.max(lo, math.min(hi, v)) end, Round = function(x, places) local k = 10 ^ (places or 0) return math.floor(x * k + 0.5) / k end }, { __index = math })
     function env.SysTime() return world.time end
     function env.CurTime() return world.time end
     function env.IsFirstTimePredicted() return r.state.firstTime end
@@ -641,6 +642,12 @@ local function newRealm(world, isServer, name)
 
     env.timer = {}
     function env.timer.Simple(delay, fn) world.timers[#world.timers + 1] = { delay = delay, fn = fn } end
+    -- named timers do not tick by themselves: a test runs one with world:FireTimer(name)
+    world.named = world.named or {}
+    function env.timer.Create(name, delay, reps, fn) world.named[name] = { delay = delay, reps = reps, fn = fn } end
+    function env.timer.Remove(name) world.named[name] = nil end
+    function env.timer.Exists(name) return world.named[name] ~= nil end
+    function env.timer.Adjust(name, delay, reps) local t = world.named[name] if t then t.delay, t.reps = delay, reps or t.reps end return t ~= nil end
 
     r.convars = { sv_gravity = "600", spawnmenu_toggle = "0" }
     function env.RunConsoleCommand(name, value) r.convars[name] = tostring(value) end
@@ -849,6 +856,12 @@ function Mock.NewWorld(root, opts)
                 if other == e then table.remove(self.entities, i) break end
             end
         end
+    end
+
+    function world:FireTimer(name)
+        local t = self.named[name]
+        if t then t.fn() end
+        return t ~= nil
     end
 
     function world:RunTimers()

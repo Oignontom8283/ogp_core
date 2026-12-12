@@ -14,13 +14,17 @@ local copyOptions
 
 -- ctx.ply: who typed it (nil: the server console). ctx.via: "console" or "chat" (a command typed in the chat with its / ).
 -- ctx.Reply(text, ...) answers where it was typed: in the console, or in the chat.
-local function newContext(ply, via)
+-- sink: a function that takes each line of the answer (an interface that runs a command for a player: OGP Admin); without it the answer
+-- goes to the player's chat or console, or to the server console.
+local function newContext(ply, via, sink)
     local ctx = { ply = IsValid(ply) and ply or nil, via = via or "console" }
     ctx.IsConsole = ctx.ply == nil and SERVER
 
     function ctx.Reply(msg, ...)
         local line = select("#", ...) > 0 and string.format(msg, ...) or tostring(msg)
-        if SERVER and ctx.ply then
+        if sink then
+            sink(line)
+        elseif SERVER and ctx.ply then
             if ctx.via == "chat" then ctx.ply:ChatPrint(line) else ctx.ply:PrintMessage(HUD_PRINTCONSOLE, line .. "\n") end
         else
             MsgC(Color(255, 255, 255), line, "\n")
@@ -147,12 +151,12 @@ local function run(target, ctx, args, commandName, def)
 end
 
 -- Runs a command as `ply` (nil: the server console). args: the words after the command. via: "console" (default) or "chat".
-function Commands.Dispatch(name, ply, args, via)
+function Commands.Dispatch(name, ply, args, via, sink)
     local def = Commands._defs[Commands._alias[name] or name]
     if not def then return end
     name = def.name
     if SERVER and ply and OGP.Spam and not OGP.Spam.Allow(ply, "command") then return end
-    local ctx = newContext(ply, via)
+    local ctx = newContext(ply, via, sink)
     args = args or {}
 
     if args[1] == "help" or (def.subcommands and not args[1]) then
