@@ -61,7 +61,7 @@ local C = OGP.Entities._console
 
 OGP.Commands.Register("ogp_npc", {
     help = "Spawn and manage NPCs",
-    suspended = true,
+    permission = "ogp_core.world",
     subcommands = {
         spawn = {
             help = "Create an NPC", usage = "<class> [health] [x y z]",

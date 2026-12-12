@@ -2,4 +2,5 @@
 return {
     "sv_storage.lua",
     "sv_players.lua",
+    "sv_seen.lua",
 }

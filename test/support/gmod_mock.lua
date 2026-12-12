@@ -318,6 +318,14 @@ local function newPlayer(name)
     function p:Kill() self.alive, self.health = false, 0 end
     function p:Spawn() self.alive, self.health = true, self.maxHealth end
     function p:Freeze(b) self.frozen = b end
+    function p:GodEnable() self.god = true end
+    function p:GodDisable() self.god = false end
+    function p:HasGodMode() return self.god == true end
+    function p:SetMoveType(t) self.moveType = t end
+    function p:GetMoveType() return self.moveType or 2 end
+    function p:SteamID() return "STEAM_0:0:" .. tostring(math.floor((tonumber(string.sub(self.steamid64, 9)) or 0) / 2)) end
+    function p:Kick(reason) self.kicked = reason or "" self.valid = false end
+    function p:IPAddress() return "127.0.0." .. tostring(self.index or 1) .. ":27005" end
     function p:IsFrozen() return self.frozen end
     function p:Give(weapon) self.weapons[#self.weapons + 1] = { GetClass = function() return weapon end } end
     function p:StripWeapons() self.weapons = {} end
@@ -341,7 +349,22 @@ local function newRealm(world, isServer, name)
     local env = setmetatable({}, { __index = _G })
     r.env = env
     env._G = env
+    -- the game adds Explode and Split to string
+    env.string = setmetatable({
+        Explode = function(sep, str)
+            local out, from = {}, 1
+            while true do
+                local i, j = string.find(str, sep, from, true)
+                if not i then out[#out + 1] = string.sub(str, from) break end
+                out[#out + 1] = string.sub(str, from, i - 1)
+                from = j + 1
+            end
+            return out
+        end,
+        Trim = function(str) return (string.gsub(str, "^%s*(.-)%s*$", "%1")) end,
+    }, { __index = string })
     env.SERVER = isServer
+    env.MOVETYPE_NOCLIP, env.MOVETYPE_WALK = 8, 2
     env.CLIENT = not isServer
     env.BUTTON_CODE_LAST = 159
     env.KEY_NONE = 0
@@ -667,6 +690,11 @@ local function newRealm(world, isServer, name)
     function env.net.Broadcast() send("all") end
     function env.net.SendToServer() send("server") end
     function env.net.Receive(netName, fn) r.receivers[netName] = fn end
+    -- the game calls net.Incoming for each message that comes in; the mock reads the name it keeps for the message being delivered
+    function env.net.Incoming(len, ply)
+        local fn = r.receivers[r.incomingName]
+        if fn then fn(len, ply) end
+    end
     -- net.BytesWritten: the size of the message being written, in bytes and in bits (an error when none is started, as in the game)
     function env.net.BytesWritten()
         if not current then error("net.BytesWritten: no message started") end
@@ -805,7 +833,10 @@ function Mock.NewWorld(root, opts)
         local fn = receiverRealm.receivers[msg.name]
         if not fn then return end
         receiverRealm.beginReading(msg.data)
-        if receiverRealm.isServer then fn(#msg.data, ply) else fn(#msg.data) end
+        if receiverRealm.isServer then
+            receiverRealm.incomingName = msg.name
+            receiverRealm.env.net.Incoming(#msg.data, ply)
+        else fn(#msg.data) end
     end
 
     -- The end of a server tick: entities removed during it really go.

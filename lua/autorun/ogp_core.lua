@@ -8,7 +8,7 @@
 if SERVER then AddCSLuaFile() end
 
 OGP = OGP or {}
-OGP.Version = "0.20.0"
+OGP.Version = "0.21.0"
 
 local FOLDER = "ogp_core/"
 
@@ -37,6 +37,11 @@ local MODULES = {
     "jobs",
     "perf",
     "logs",
+    "cmd",
+    "rules",
+    "mod",
+    "tickets",
+    "spam",
 }
 
 local function loadFile(path)

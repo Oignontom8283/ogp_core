@@ -302,8 +302,9 @@ end
 -- Console ---------------------------------------------------------------------------------------
 
 -- Information about yourself: the only player command available for now.
+-- Console only: /me is what roleplay addons (BlueRP, DarkRP) make it, an action in the chat.
 OGP.Commands.Register("ogp_me", {
-    help = "Show information about yourself",
+    help = "Show information about yourself", chat = false,
     run = function(ctx)
         if not ctx.ply then ctx.Reply("Run this from a player's console.") return end
         local me = Players.GetByEntity(ctx.ply)
@@ -338,10 +339,10 @@ local function parseNumber(ctx, text, what)
     return value
 end
 
--- Suspended for now: the world API is tested on a real server through the test addon's keys.
+-- Manage players (permission ogp_core.players); the flat commands (/goto, /bring, /slay...) are in cmd/sv_player_commands.lua.
 OGP.Commands.Register("ogp_player", {
     help = "Inspect and manage players",
-    suspended = true,
+    permission = "ogp_core.players",
     subcommands = {
         list = {
             help = "List the connected players",

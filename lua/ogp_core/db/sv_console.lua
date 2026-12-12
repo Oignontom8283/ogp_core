@@ -35,7 +35,6 @@ end
 
 OGP.Commands.Register("ogp_db", {
     help = "Show the database and move the data to another one",
-    suspended = true,
     subcommands = {
         status = {
             help = "Which database the server uses, and how many rows each table holds",
@@ -48,10 +47,14 @@ OGP.Commands.Register("ogp_db", {
         },
         switch = {
             help = "Copy everything to the other database and use it from now on (the other side is never emptied)",
-            usage = "<sqlite|mysql>",
-            run = function(ctx, args)
+            consoleOnly = true,
+            args = { { "target", "choice", options = { "sqlite", "mysql" } } },
+            confirm = function(ctx, a)
+                return "Everything will be copied to " .. a.target .. ", then the server uses it. Nothing is emptied on either side."
+            end,
+            run = function(ctx, a)
                 if not allowed(ctx) then return end
-                local ok, result = DB.Switch(args[1])
+                local ok, result = DB.Switch(a.target)
                 if not ok then ctx.Reply("Not switched: %s", tostring(result)) return end
                 ctx.Reply("Now using %s: %d tables, %d rows copied.", DB.Driver(), result.tables, result.rows)
             end,

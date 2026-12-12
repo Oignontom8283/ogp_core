@@ -79,7 +79,7 @@ local C = OGP.Entities._console
 
 OGP.Commands.Register("ogp_prop", {
     help = "Spawn and manage props",
-    suspended = true,
+    permission = "ogp_core.world",
     subcommands = {
         spawn = {
             help = "Create a prop", usage = "<model> [freeze] [x y z]",

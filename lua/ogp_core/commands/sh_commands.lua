@@ -3,21 +3,25 @@ local Commands = OGP.Commands
 
 Commands._defs = Commands._defs or {}   -- name -> definition, for the commands of this realm
 Commands._remote = Commands._remote or {} -- client: description of the server's commands
+Commands._alias = Commands._alias or {}   -- another name of a command -> its name
 
 local NAME_PATTERN = "^ogp_[a-z0-9_]+$"
 local SUB_PATTERN = "^[a-z][a-z0-9_]*$"
 local PAD = 30
+local copyOptions
 
 -- Replies --------------------------------------------------------------------------------------
 
-local function newContext(ply)
-    local ctx = { ply = IsValid(ply) and ply or nil }
+-- ctx.ply: who typed it (nil: the server console). ctx.via: "console" or "chat" (a command typed in the chat with its / ).
+-- ctx.Reply(text, ...) answers where it was typed: in the console, or in the chat.
+local function newContext(ply, via)
+    local ctx = { ply = IsValid(ply) and ply or nil, via = via or "console" }
     ctx.IsConsole = ctx.ply == nil and SERVER
 
     function ctx.Reply(msg, ...)
         local line = select("#", ...) > 0 and string.format(msg, ...) or tostring(msg)
         if SERVER and ctx.ply then
-            ctx.ply:PrintMessage(HUD_PRINTCONSOLE, line .. "\n")
+            if ctx.via == "chat" then ctx.ply:ChatPrint(line) else ctx.ply:PrintMessage(HUD_PRINTCONSOLE, line .. "\n") end
         else
             MsgC(Color(255, 255, 255), line, "\n")
         end
@@ -28,11 +32,17 @@ Commands.NewContext = newContext
 
 -- Help text ------------------------------------------------------------------------------------
 
+local function usageOf(def)
+    if def.usage and def.usage ~= "" then return def.usage end
+    if def.args and OGP.Args then return OGP.Args.Usage(def.args) end
+    return ""
+end
+
 local function describe(def)
-    local info = { name = def.name, help = def.help, usage = def.usage or "", subs = {} }
+    local info = { name = def.name, help = def.help, usage = usageOf(def), subs = {}, permission = def.permission, consoleOnly = def.consoleOnly, aliases = def.aliases }
     if def.subcommands then
         for name, sub in pairs(def.subcommands) do
-            info.subs[#info.subs + 1] = { name = name, help = sub.help, usage = sub.usage or "" }
+            info.subs[#info.subs + 1] = { name = name, help = sub.help, usage = usageOf(sub), permission = sub.permission, consoleOnly = sub.consoleOnly }
         end
         table.sort(info.subs, function(a, b) return a.name < b.name end)
     end
@@ -53,11 +63,17 @@ local function names(tbl)
     return list
 end
 
--- Local commands first, then the server's (on a client).
-function Commands.List()
+-- May this player see the command in their list? (On the server, a command that needs a permission is for those who have it.)
+local function visible(def, ply)
+    if not (SERVER and ply and def.permission and OGP.Permissions) then return true end
+    return OGP.Permissions.Has(ply, def.permission)
+end
+
+-- Local commands first, then the server's (on a client). On the server, `ply` limits the list to what they may use.
+function Commands.List(ply)
     local list = {}
     for _, name in ipairs(names(Commands._defs)) do
-        if not Commands._defs[name].suspended then
+        if not Commands._defs[name].suspended and visible(Commands._defs[name], ply) then
             list[#list + 1] = { info = describe(Commands._defs[name]), remote = false }
         end
     end
@@ -83,12 +99,15 @@ function Commands.HelpLines(name)
     else
         lines[#lines + 1] = "Usage: " .. info.name .. (info.usage ~= "" and (" " .. info.usage) or "")
     end
+    if info.aliases and #info.aliases > 0 then lines[#lines + 1] = "Also: ogp_" .. table.concat(info.aliases, ", ogp_") end
+    if info.consoleOnly then lines[#lines + 1] = "Only from the server console." end
+    if info.permission then lines[#lines + 1] = "Permission: " .. info.permission end
     return lines
 end
 
-function Commands.ListLines()
+function Commands.ListLines(ply)
     local lines = { "OGP commands (use '<command> help' or 'ogp_help <command>' for details):" }
-    for _, entry in ipairs(Commands.List()) do
+    for _, entry in ipairs(Commands.List(ply)) do
         lines[#lines + 1] = string.format("  %-20s %s%s", entry.info.name, entry.info.help, entry.remote and " (server)" or "")
     end
     local suspended = Commands.SuspendedCount()
@@ -118,7 +137,8 @@ end
 
 -- Dispatch -------------------------------------------------------------------------------------
 
-local function run(target, ctx, args, commandName)
+local function run(target, ctx, args, commandName, def)
+    if Commands._Exec then return Commands._Exec(target, ctx, args, commandName, def) end
     local ok, err = pcall(target.run, ctx, args)
     if not ok then
         ctx.Reply("Error: %s", tostring(err))
@@ -126,10 +146,13 @@ local function run(target, ctx, args, commandName)
     end
 end
 
-function Commands.Dispatch(name, ply, args)
-    local def = Commands._defs[name]
+-- Runs a command as `ply` (nil: the server console). args: the words after the command. via: "console" (default) or "chat".
+function Commands.Dispatch(name, ply, args, via)
+    local def = Commands._defs[Commands._alias[name] or name]
     if not def then return end
-    local ctx = newContext(ply)
+    name = def.name
+    if SERVER and ply and OGP.Spam and not OGP.Spam.Allow(ply, "command") then return end
+    local ctx = newContext(ply, via)
     args = args or {}
 
     if args[1] == "help" or (def.subcommands and not args[1]) then
@@ -143,9 +166,9 @@ function Commands.Dispatch(name, ply, args)
             ctx.Reply("Unknown subcommand '%s'. Try: %s help", tostring(args[1]), name)
             return
         end
-        run(sub, ctx, { unpack(args, 2) }, name .. " " .. args[1])
+        run(sub, ctx, { unpack(args, 2) }, name .. " " .. args[1], def)
     else
-        run(def, ctx, args, name)
+        run(def, ctx, args, name, def)
     end
 end
 
@@ -164,6 +187,28 @@ local function autocomplete(name)
         end
         return out
     end
+end
+
+-- What a command (or a subcommand) can say besides help and run, see cmd/sv_exec.lua:
+--   permission = "ogp_core.x"   who may run it (nobody without it; the console always may). Without it, everyone may.
+--   args = { { "target", "player" }, ... }   typed arguments, read by the parser: run(ctx, values) receives values.target...
+--   flags = { s = true }        one-letter options (-s) that the command accepts
+--   consoleOnly = true          only the server console may run it (not a player, not the chat)
+--   confirm = true | function(ctx, values) -> text    asks to repeat it with ogp_confirm <code>
+--   cooldown = seconds          how often one player may run it
+--   chat = false                not available in the chat
+--   aliases = { "b" }           other names (a command's own only, not a subcommand's)
+--   quiet = true                not written in the logs (what is typed often)
+local OPTIONS = { "permission", "flags", "consoleOnly", "confirm", "cooldown", "chat", "quiet", "category" }
+function copyOptions(stored, def, label)
+    for _, key in ipairs(OPTIONS) do stored[key] = def[key] end
+    if def.args ~= nil then
+        if type(def.args) ~= "table" then error("OGP.Commands.Register('" .. label .. "'): 'args' must be a list", 3) end
+        stored.args = def.args
+        if OGP.Args then stored.args = OGP.Args.Check(def.args) end
+    end
+    if def.aliases then stored.aliases = def.aliases end
+    stored.permission = def.permission
 end
 
 -- Registers a console command.
@@ -196,6 +241,11 @@ function Commands.Register(name, def)
     end
 
     local stored = { name = name, help = def.help, usage = def.usage, run = def.run, suspended = def.suspended == true }
+    copyOptions(stored, def, name)
+    for _, alias in ipairs(def.aliases or {}) do
+        if type(alias) ~= "string" or not string.match(alias, "^[a-z][a-z0-9_]*$") then error("OGP.Commands.Register('" .. name .. "'): invalid alias '" .. tostring(alias) .. "'", 2) end
+        Commands._alias[alias], Commands._alias["ogp_" .. alias] = name, name
+    end
     if def.subcommands then
         if type(def.subcommands) ~= "table" or next(def.subcommands) == nil then
             error("OGP.Commands.Register('" .. name .. "'): 'subcommands' must not be empty", 2)
@@ -209,6 +259,7 @@ function Commands.Register(name, def)
                 error("OGP.Commands.Register('" .. name .. "'): subcommand '" .. subName .. "' needs 'help' and 'run'", 2)
             end
             stored.subcommands[subName] = { help = sub.help, usage = sub.usage, run = sub.run }
+            copyOptions(stored.subcommands[subName], sub, name .. " " .. subName)
         end
     end
 
@@ -216,23 +267,39 @@ function Commands.Register(name, def)
     if stored.suspended then return true end
 
     concommand.Add(name, function(ply, _, args) Commands.Dispatch(name, ply, args) end, autocomplete(name))
+    for _, alias in ipairs(stored.aliases or {}) do
+        concommand.Add("ogp_" .. alias, function(ply, _, args) Commands.Dispatch(name, ply, args) end, autocomplete(name))
+    end
 
     if Commands._OnRegistered then Commands._OnRegistered(name) end
     return true
 end
 
+-- Not in the chat: /help belongs to the roleplay addons (BlueRP, DarkRP). The chat has /commands.
 Commands.Register("ogp_help", {
-    help = "List the OGP commands, or explain one",
+    help = "List the OGP commands, or explain one", chat = false,
     usage = "[command]",
     run = function(ctx, args)
         if not args[1] then
-            printLines(ctx, Commands.ListLines())
+            printLines(ctx, Commands.ListLines(ctx.ply))
             return
         end
         local name = string.lower(args[1])
+        name = string.gsub(name, "^[/!%.]", "")
         if not string.match(name, "^ogp_") then name = "ogp_" .. name end
+        name = Commands._alias[name] or name
         if Commands.IsSuspended(name) then ctx.Reply("%s is suspended for now.", name) return end
+        local def = Commands._defs[name]
+        if def and not visible(def, ctx.ply) then
+            ctx.Reply("You may not use %s (it needs the permission %s).", name, def.permission)
+            return
+        end
         local lines = Commands.HelpLines(name)
-        if lines then printLines(ctx, lines) else ctx.Reply("Unknown command '%s'. Try: ogp_help", args[1]) end
+        if lines then printLines(ctx, lines) return end
+        local found = {}
+        for _, entry in ipairs(Commands.List(ctx.ply)) do found[#found + 1] = string.sub(entry.info.name, 5) end
+        local hits = {}
+        for _, hit in ipairs(OGP.Fuzzy and OGP.Fuzzy.Rank(args[1], found, nil, 4) or {}) do hits[#hits + 1] = hit.item end
+        ctx.Reply("Unknown command '%s'.%s Try: ogp_help", args[1], #hits > 0 and (" Did you mean " .. table.concat(hits, ", ") .. "?") or "")
     end,
 })

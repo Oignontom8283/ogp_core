@@ -35,9 +35,6 @@ end
 
 local function register(name, realm)
     OGP.Commands.Register(name, {
-        -- Suspended for now: the code is here and works (Commands.Dispatch runs it, the tests do), but it is not a console command and is
-        -- not listed, for anyone. Remove the line to turn it on.
-        suspended = true,
         help = "Measure the " .. realm .. ": frames, functions, hooks, net messages, memory",
         subcommands = {
             start = {

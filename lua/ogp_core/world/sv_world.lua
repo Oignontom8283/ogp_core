@@ -57,7 +57,7 @@ end
 
 OGP.Commands.Register("ogp_world", {
     help = "Inspect and manage the map",
-    suspended = true,
+    permission = "ogp_core.world",
     subcommands = {
         info = {
             help = "Show the map, gamemode, players and entity count",
