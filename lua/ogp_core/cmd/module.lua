@@ -6,4 +6,6 @@ return {
     "sh_args.lua",
     "sv_args.lua",
     "sv_exec.lua",
+    "sv_suggest.lua",
+    "cl_suggest.lua",
 }

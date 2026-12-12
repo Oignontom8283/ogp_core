@@ -19,6 +19,7 @@ local suites = {
     "cmd/test_values",
     "cmd/test_args",
     "cmd/test_exec",
+    "cmd/test_suggest",
     "keys/test_registry",
     "keys/test_network",
     "keys/test_bindings",

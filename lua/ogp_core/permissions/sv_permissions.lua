@@ -184,6 +184,7 @@ local function setOwn(who, permission, value)
     end
     if value == true then list[#list + 1] = permission elseif value == false then list[#list + 1] = "-" .. permission end
     write(player, OWN_KEY, #list > 0 and list or nil)
+    hook.Run("OGP.OwnPermissionsChanged", player)
     return true
 end
 

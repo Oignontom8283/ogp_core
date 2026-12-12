@@ -341,6 +341,19 @@ local function newRealm(world, isServer, name)
     local env = setmetatable({}, { __index = _G })
     r.env = env
     env._G = env
+    -- the game adds Explode and Split to string
+    env.string = setmetatable({
+        Explode = function(sep, str)
+            local out, from = {}, 1
+            while true do
+                local i, j = string.find(str, sep, from, true)
+                if not i then out[#out + 1] = string.sub(str, from) break end
+                out[#out + 1] = string.sub(str, from, i - 1)
+                from = j + 1
+            end
+            return out
+        end,
+    }, { __index = string })
     env.SERVER = isServer
     env.CLIENT = not isServer
     env.BUTTON_CODE_LAST = 159
