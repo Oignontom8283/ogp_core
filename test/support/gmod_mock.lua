@@ -361,6 +361,7 @@ local function newRealm(world, isServer, name)
             end
             return out
         end,
+        Trim = function(str) return (string.gsub(str, "^%s*(.-)%s*$", "%1")) end,
     }, { __index = string })
     env.SERVER = isServer
     env.MOVETYPE_NOCLIP, env.MOVETYPE_WALK = 8, 2

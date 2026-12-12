@@ -23,6 +23,7 @@ local suites = {
     "cmd/test_player_commands",
     "rules/test_rules",
     "mod/test_mod",
+    "tickets/test_tickets",
     "keys/test_registry",
     "keys/test_network",
     "keys/test_bindings",
