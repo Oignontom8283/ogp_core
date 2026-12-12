@@ -22,6 +22,7 @@ local suites = {
     "cmd/test_suggest",
     "cmd/test_player_commands",
     "rules/test_rules",
+    "mod/test_mod",
     "keys/test_registry",
     "keys/test_network",
     "keys/test_bindings",

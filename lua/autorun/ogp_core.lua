@@ -39,6 +39,7 @@ local MODULES = {
     "logs",
     "cmd",
     "rules",
+    "mod",
 }
 
 local function loadFile(path)
