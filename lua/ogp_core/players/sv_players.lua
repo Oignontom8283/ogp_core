@@ -302,8 +302,9 @@ end
 -- Console ---------------------------------------------------------------------------------------
 
 -- Information about yourself: the only player command available for now.
+-- Console only: /me is what roleplay addons (BlueRP, DarkRP) make it, an action in the chat.
 OGP.Commands.Register("ogp_me", {
-    help = "Show information about yourself",
+    help = "Show information about yourself", chat = false,
     run = function(ctx)
         if not ctx.ply then ctx.Reply("Run this from a player's console.") return end
         local me = Players.GetByEntity(ctx.ply)

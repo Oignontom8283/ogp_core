@@ -49,7 +49,9 @@ end
 local function find(word)
     word = string.lower(word)
     for _, entry in ipairs(Suggest.list) do
-        for _, n in ipairs(names(entry)) do if n == word then return entry end end
+        if not entry.x then
+            for _, n in ipairs(names(entry)) do if n == word then return entry end end
+        end
     end
 end
 
@@ -57,9 +59,13 @@ end
 function Suggest.Commands(typed, limit)
     local candidates = {}
     for _, entry in ipairs(Suggest.list) do
-        candidates[#candidates + 1] = { entry = entry, text = entry.n }
-        for _, alias in ipairs(entry.a or {}) do candidates[#candidates + 1] = { entry = entry, text = alias, alias = true } end
-        for _, sub in ipairs(entry.subs or {}) do candidates[#candidates + 1] = { entry = entry, sub = sub, text = entry.n .. " " .. sub.n } end
+        if not entry.x then
+            candidates[#candidates + 1] = { entry = entry, text = entry.n }
+            for _, alias in ipairs(entry.a or {}) do candidates[#candidates + 1] = { entry = entry, text = alias, alias = true } end
+            for _, sub in ipairs(entry.subs or {}) do
+                if not sub.x then candidates[#candidates + 1] = { entry = entry, sub = sub, text = entry.n .. " " .. sub.n } end
+            end
+        end
     end
     local found = OGP.Fuzzy.Rank(typed, candidates, function(c) return c.text end, nil)
     -- the description counts when the letters are not in a name, with a lower rank

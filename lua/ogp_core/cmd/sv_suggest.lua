@@ -24,8 +24,12 @@ end
 local function allowed(ply, target, def)
     local permission = target.permission or def.permission
     if permission and not OGP.Permissions.Has(ply, permission) then return false end
-    if target.consoleOnly or def.consoleOnly or target.chat == false or def.chat == false then return false end
     return true
+end
+
+-- A command that does not run from the chat (console only): listed so that ogp_help knows it, not offered above the chat.
+local function consoleOnly(target, def)
+    return (target.consoleOnly or def.consoleOnly or target.chat == false or def.chat == false) and true or nil
 end
 
 -- What this player may run: { { n = "ban", h = help, a = aliases, args = {...}, subs = { { n, h, args } } } }.
@@ -33,12 +37,12 @@ local function listFor(ply)
     local out = {}
     for name, def in pairs(Commands._defs) do
         if not def.suspended and allowed(ply, def, def) then
-            local entry = { n = string.sub(name, 5), h = def.help, a = def.aliases, args = argsOf(def.args) }
+            local entry = { n = string.sub(name, 5), h = def.help, a = def.aliases, args = argsOf(def.args), x = consoleOnly(def, def) }
             if def.subcommands then
                 entry.subs = {}
                 for sub, subdef in pairs(def.subcommands) do
                     if allowed(ply, subdef, def) then
-                        entry.subs[#entry.subs + 1] = { n = sub, h = subdef.help, args = argsOf(subdef.args), u = subdef.usage }
+                        entry.subs[#entry.subs + 1] = { n = sub, h = subdef.help, args = argsOf(subdef.args), u = subdef.usage, x = consoleOnly(subdef, def) }
                     end
                 end
                 table.sort(entry.subs, function(a, b) return a.n < b.n end)

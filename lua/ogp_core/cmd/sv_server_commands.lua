@@ -42,3 +42,21 @@ Commands.Register("ogp_map", {
         timer.Simple(a.seconds, function() RunConsoleCommand("changelevel", a.map) end)
     end,
 })
+
+Commands.Register("ogp_commands", {
+    help = "The commands you may use (type a word to search them)",
+    args = { { "search", "word", optional = true } },
+    run = function(ctx, a)
+        if not ctx.ply then ctx.Reply("From the console: ogp_help.") return end
+        local prefix = OGP.Config.File("ogp_core").chat_prefix
+        local list = {}
+        for _, e in ipairs(Commands.ListFor(ctx.ply)) do if not e.x then list[#list + 1] = { id = e.n, help = e.h } end end
+        if a.search then list = OGP.Fuzzy.Rank(a.search, list, function(c) return c.id end) end
+        if #list == 0 then ctx.Reply("No command like that.") return end
+        for i = 1, math.min(#list, 25) do
+            local e = list[i].item or list[i]
+            ctx.Reply("  %s%-14s %s", prefix, e.id, e.help)
+        end
+        if #list > 25 then ctx.Reply("... and %d more: type a word to search.", #list - 25) end
+    end,
+})

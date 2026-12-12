@@ -275,8 +275,9 @@ function Commands.Register(name, def)
     return true
 end
 
+-- Not in the chat: /help belongs to the roleplay addons (BlueRP, DarkRP). The chat has /commands.
 Commands.Register("ogp_help", {
-    help = "List the OGP commands, or explain one",
+    help = "List the OGP commands, or explain one", chat = false,
     usage = "[command]",
     run = function(ctx, args)
         if not args[1] then

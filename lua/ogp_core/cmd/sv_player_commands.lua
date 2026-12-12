@@ -60,7 +60,7 @@ define("hp", { help = "Set the health of players", args = { { "who", "players" }
 define("armor", { help = "Set the armor of players", args = { { "who", "players" }, { "amount", "int", min = 0, max = 255 } },
     run = function(ctx, a) each(ctx, a, "set the armor of", function(p) p:SetArmor(a.amount) end, "to " .. a.amount) end })
 define("strip", { help = "Take every weapon from players", args = { { "who", "players" } }, run = function(ctx, a) each(ctx, a, "stripped", function(p) p:StripWeapons() end) end })
-define("give", { help = "Give a weapon", args = { { "who", "players" }, { "weapon", "weapon" } },
+define("giveweapon", { help = "Give a weapon", args = { { "who", "players" }, { "weapon", "weapon" } },
     run = function(ctx, a) each(ctx, a, "gave " .. a.weapon .. " to", function(p) p:Give(a.weapon) end) end })
 
 local function toggler(id, help, apply, read, label)
