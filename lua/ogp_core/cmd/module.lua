@@ -8,5 +8,6 @@ return {
     "sv_exec.lua",
     "sv_suggest.lua",
     "sv_player_commands.lua",
+    "sv_server_commands.lua",
     "cl_suggest.lua",
 }
