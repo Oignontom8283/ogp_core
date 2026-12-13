@@ -24,6 +24,7 @@ Config._files = Config._files or {}
 local LEGACY_FOLDER = "ogp/config/" -- where the files were kept before they moved to the addon's own folder
 local NAME_PATTERN = "^[a-z][a-z0-9_]*$"
 local POLL_INTERVAL = 5
+local MAX_FILE = 1048576 -- a configuration file is never this big: past it, the file is left alone
 
 local function stampOf(path)
     if not file.Exists(path, "DATA") then return "" end
@@ -75,6 +76,12 @@ end
 local function loadDocument(state)
     local text = file.Read(state.path, "DATA")
     state.exists = text ~= nil
+    -- A file that is far too big is not a configuration file (and may not be ours): it is not read, and not written over.
+    state.blocked = type(text) == "string" and #text > MAX_FILE
+    if state.blocked then
+        OGP.Log.Error("%s is too big to be a configuration file (%d bytes, at most %d): it is not read and not changed", state.path, #text, MAX_FILE)
+        text = ""
+    end
     state.doc = Toml.Parse(text or "")
     state.stamp = stampOf(state.path)
     for _, e in ipairs(state.doc.errors) do
@@ -116,6 +123,7 @@ local function newState(name, addon, fileName)
     -- Writes what is waiting: new settings added to the file, changed values patched on their lines.
     function state.flush()
         state.scheduled = false
+        if state.blocked and stampOf(state.path) == state.stamp then return end
 
         -- Edited by hand since we last looked: take its values, our own pending changes win.
         if state.exists and stampOf(state.path) ~= state.stamp then
@@ -132,27 +140,48 @@ local function newState(name, addon, fileName)
         local changed = Toml.SetHeader(state.doc, headerLines(state), function(line)
             return line == id or string.sub(line, 1, #id + 3) == id .. " - "
         end)
+        local touched = {} -- the settings this write adds or changes
         for _, entry in ipairs(state.order) do
             local parsed = Toml.Find(state.doc, entry.field.section, entry.key)
-            local value = Fields.ToToml(entry.field, entry.value)
             if not parsed then
-                Toml.AddEntry(state.doc, entry.field.section, entry.key, value, Fields.Describe(entry.field))
+                Toml.AddEntry(state.doc, entry.field.section, entry.key, Fields.ToToml(entry.field, entry.value), Fields.Describe(entry.field))
+                touched[#touched + 1] = entry
                 changed = true
             elseif state.pending[entry.key] then
-                Toml.SetValue(state.doc, parsed, value)
+                Toml.SetValue(state.doc, parsed, Fields.ToToml(entry.field, entry.value))
+                touched[#touched + 1] = entry
                 changed = true
             end
         end
         state.pending = {}
 
+        if state.blocked then return end
         if changed or not state.exists then
-            if OGP.Files.WriteText(state.path, Toml.Render(state.doc)) then
+            local text = Toml.Render(state.doc)
+            -- Never write what would not read back: every setting must come out of the new text as it is in memory.
+            local problem = state.check(text, touched)
+            if problem then
+                OGP.Log.Error("%s was not written: %s", state.path, problem)
+            elseif OGP.Files.WriteText(state.path, text) then
                 state.exists = true
                 state.stamp = stampOf(state.path)
             else
                 OGP.Log.Error("could not write %s", state.path)
             end
         end
+    end
+
+    -- Reads `text` as the file will be, and says whether a setting that was written does not read back as it is (nil if all is well).
+    function state.check(text, touched)
+        local doc = Toml.Parse(text)
+        for _, entry in ipairs(touched) do
+            local parsed = Toml.Find(doc, entry.field.section, entry.key)
+            if not parsed then return "the setting '" .. entry.key .. "' is missing from it" end
+            local ok, value = Fields.FromToml(entry.field, parsed.value, parsed.raw)
+            if not ok then return "the setting '" .. entry.key .. "' would read back as an error (" .. tostring(value) .. ")" end
+            if value ~= entry.value then return "the setting '" .. entry.key .. "' would read back as another value" end
+        end
+        return nil
     end
 
     loadDocument(state)

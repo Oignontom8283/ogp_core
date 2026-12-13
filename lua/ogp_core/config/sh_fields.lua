@@ -17,6 +17,7 @@ local Fields = OGP.Config.Fields
 
 local NAME_PATTERN = "^[a-z][a-z0-9_]*$"
 local MAX_DEPTH = 3
+local MAX_TEXT = 4096 -- the longest text a setting can hold: written with escapes it still fits on a line the reader accepts
 
 -- Keys ---------------------------------------------------------------------------------------------
 
@@ -52,12 +53,13 @@ local function keyCode(value)
     local lower = string.lower(value)
     if lower == "none" or lower == "" then return 0 end
     if keyCodes[lower] then return keyCodes[lower] end
-    return nil, "unknown key '" .. value .. "' (use a name such as F6, Pad5 or E, or none)"
+    return nil, "unknown key '" .. OGP.Toml.Printable(value, 40) .. "' (use a name such as F6, Pad5 or E, or none)"
 end
 
 -- Definition ---------------------------------------------------------------------------------------------
 
-local function isNumber(v) return type(v) == "number" and v == v end
+-- A number a setting can hold: not nan, not infinite.
+local function isNumber(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
 -- Builds a field from a declaration. Returns the field, or nil and a message.
 function Fields.Define(key, default, description, opts)
@@ -132,6 +134,9 @@ function Fields.Normalize(field, value)
     elseif kind == "text" then
         if type(value) ~= "string" then return false, "expected text" end
         if field.maxLength and #value > field.maxLength then return false, "must be at most " .. field.maxLength .. " characters" end
+        if #value > MAX_TEXT then return false, "must be at most " .. MAX_TEXT .. " characters" end
+        if not OGP.Toml.IsUtf8(value) then return false, "must be valid UTF-8 text" end
+        if string.find(value, "\0", 1, true) then return false, "must not hold a NUL character" end
         return true, value
     elseif kind == "enum" then
         for _, allowed in ipairs(field.enum) do
@@ -164,6 +169,7 @@ end
 
 -- A value typed in the console (always text).
 function Fields.FromText(field, text)
+    if type(text) ~= "string" then return false, "expected text" end
     if field.type == "number" then
         local n = tonumber(text)
         if n == nil then return false, "expected a number" end
