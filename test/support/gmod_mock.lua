@@ -328,7 +328,12 @@ local function newPlayer(name)
     function p:Kick(reason) self.kicked = reason or "" self.valid = false end
     function p:IPAddress() return "127.0.0." .. tostring(self.index or 1) .. ":27005" end
     function p:IsFrozen() return self.frozen end
-    function p:Give(weapon) self.weapons[#self.weapons + 1] = { GetClass = function() return weapon end } end
+    function p:Give(weapon) -- the game gives nothing new for a weapon the player already holds
+        for _, w in ipairs(self.weapons) do if w:GetClass() == weapon then return w end end
+        local w = { GetClass = function() return weapon end }
+        self.weapons[#self.weapons + 1] = w
+        return w
+    end
     function p:StripWeapons() self.weapons = {} end
     function p:GetWeapons() return self.weapons end
     function p:GetEyeTrace() return { Hit = true, HitPos = self.eyeHit } end
