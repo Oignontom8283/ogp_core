@@ -1,6 +1,6 @@
 -- The link with DarkRP. OGP does not call DarkRP from addons: they use OGP, and this is the only file that knows
--- DarkRP's names. What is linked: notifications. Money is in the money module. Jobs, and the police
--- (wanted, arrest, gun license), are not linked on purpose: OGP will have its own.
+-- DarkRP's names. What is linked: notifications. The money (OGP RP's money module follows DarkRP's own) and the jobs (OGP RP
+-- switches its own off) ask OGP.DarkRP.IsRunning(). The police (wanted, arrest, gun license) is not linked on purpose.
 --
 -- DarkRP is loaded after OGP, so nothing here looks at it before it is used.
 
@@ -19,7 +19,7 @@ function DarkRP_.IsRunning()
 end
 
 -- An addon that gives addons made for DarkRP the functions of DarkRP on top of OGP says so here, before it makes the table
--- DarkRP: OGP then knows that DarkRP is not the real one, and keeps its own jobs, money and notices.
+-- DarkRP: OGP then knows that DarkRP is not the real one, and lets OGP RP keep its own jobs and money, and notices.
 function DarkRP_.SetEmulator(name)
     if type(name) ~= "string" or name == "" then error("OGP.DarkRP.SetEmulator: give the name of the addon", 2) end
     DarkRP_._emulator = name

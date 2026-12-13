@@ -150,7 +150,7 @@ return function(T, Mock, root)
         T.eq(Log.Purge(), 0, "0: kept forever")
     end)
 
-    T.test("the core records deaths, damage, shots, chat, spawns, money, jobs and ranks, with where it happened", function()
+    T.test("the core records deaths, damage, shots, chat, spawns and ranks, with where it happened", function()
         local world, server, env, Log = setup()
         local alice, bob = join(world, "alice"), join(world, "bob")
         local Players = env.OGP.Players
@@ -176,7 +176,6 @@ return function(T, Mock, root)
         prop:Spawn()
         server:Run("PlayerSpawnedProp", alice, "models/props_c17/oildrum001.mdl", prop)
         local player = Players.GetByEntity(alice)
-        player.money.Add(50, "found")
         env.OGP.Ranks.Create("vip", { name = "VIP" })
         env.OGP.Permissions.SetRank(player, "vip")
         Log.Flush()
@@ -203,9 +202,6 @@ return function(T, Mock, root)
         local spawned = find(Log, { category = "spawn.prop" })[1]
         T.eq(spawned.data.model, "models/props_c17/oildrum001.mdl")
         T.eq(spawned.target, "prop_physics#" .. prop:EntIndex())
-        local money = find(Log, { category = "economy.money" })[1]
-        T.eq(money.data.delta, 50)
-        T.eq(money.data.reason, "found")
         T.eq(find(Log, { category = "admin.rank" })[1].data.rank, "vip")
         T.eq(#find(Log, { player = bob, category = "combat.*" }), 1, "bob was hurt once")
 

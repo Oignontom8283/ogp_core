@@ -1,11 +1,11 @@
--- The argument types that need the server: players (with selectors like Minecraft's), ranks, jobs, permissions, log categories...
+-- The argument types that need the server: players (with selectors like Minecraft's), ranks, permissions, log categories...
 --
 -- A player is written as:
 --   a name (a part of it), a SteamID (STEAM_0:1:23 or the 64-bit one), #<number shown by status>, or a selector:
 --     @s @me   the one who typed        @a @all     everybody          @o @others   everybody else
 --     @p       the nearest other player @r          one at random      @t @aim      the player being looked at
 --   followed by filters between brackets, separated by commas:  @a[rank=moderator,distance=..500,limit=3,sort=nearest]
---     rank=a|b   rank=!a        job=...        alive=true      health=..50   armor=..10   money=1k..   distance=..500
+--     rank=a|b   rank=!a        job=... (with OGP RP)      alive=true      health=..50   armor=..10   money=1k.. (with OGP RP)   distance=..500
 --     name=part  steamid=...    limit=3        sort=nearest|furthest|random|name|money|health
 --   (a value is one or several choices with |, and ! turns it round; a number can be a range: 5, ..5, 5.., 5..9)
 --
@@ -26,15 +26,24 @@ local function playerOf(ent) return OGP.Players.GetByEntity(ent) end
 
 local function rankOf(ent) return OGP.Permissions.GetRank(ent) end
 
+-- What an addon knows about players, for the filters job=... and money=... (and sort=money): the core has no jobs and no money
+-- (ogp_rp has). Without a provider the filter is unknown.
+--   OGP.Args.Provide("job", function(ent) return the id of the player's job or nil end)
+--   OGP.Args.Provide("money", function(ent) return the player's balance end)
+local providers = {}
+
+function Args.Provide(name, fn)
+    if name ~= "job" and name ~= "money" then error("OGP.Args.Provide: only 'job' and 'money' can be provided, got '" .. tostring(name) .. "'", 2) end
+    if fn ~= nil and type(fn) ~= "function" then error("OGP.Args.Provide: the provider must be a function", 2) end
+    providers[name] = fn
+end
+
 local function jobOf(ent)
-    if OGP.Jobs and OGP.Jobs.Of then return OGP.Jobs.Of(ent) end
-    return nil
+    return providers.job and providers.job(ent) or nil
 end
 
 local function moneyOf(ent)
-    local p = playerOf(ent)
-    if p and p.money then return p.money.Get() end
-    return 0
+    return providers.money and providers.money(ent) or 0
 end
 
 local function describe(list)
@@ -90,11 +99,13 @@ local function applyFilters(list, filters, ctx)
             if not limit or limit < 1 then return nil, "limit must be a number above 0" end
         elseif key == "sort" then
             sort = string.lower(value)
-            if not SORTS[sort] then return nil, "sort is nearest, furthest, random, name, money or health" end
+            if not SORTS[sort] or (sort == "money" and not providers.money) then
+                return nil, "sort is nearest, furthest, random, name, " .. (providers.money and "money or " or "") .. "health"
+            end
         else
             local test
             if key == "rank" then test = function(e) return matchesChoice(value, rankOf(e)) end
-            elseif key == "job" then test = function(e) return matchesChoice(value, jobOf(e)) end
+            elseif key == "job" and providers.job then test = function(e) return matchesChoice(value, jobOf(e)) end
             elseif key == "name" then
                 local needle = string.lower(value)
                 test = function(e) return string.find(string.lower(e:Nick()), needle, 1, true) ~= nil end
@@ -108,7 +119,7 @@ local function applyFilters(list, filters, ctx)
                     staff = function(e) return OGP.Permissions.Has(e, "ogp_admin.open") end,
                 })[key]
                 test = function(e) return getter(e) == want end
-            elseif key == "health" or key == "armor" or key == "money" or key == "distance" then
+            elseif key == "health" or key == "armor" or (key == "money" and providers.money) or key == "distance" then
                 local parse = key == "distance" and function(t)
                     local d = V.Distance.Parse(t)
                     return d and d:Units()
@@ -124,7 +135,12 @@ local function applyFilters(list, filters, ctx)
                 })[key]
                 test = function(e) return V.InRange(range, read(e)) end
             else
-                return nil, "unknown filter '" .. key .. "' (rank, job, name, steamid, alive, health, armor, money, distance, limit, sort)"
+                local known = { "rank" }
+                if providers.job then known[#known + 1] = "job" end
+                for _, name in ipairs({ "name", "steamid", "alive", "health", "armor" }) do known[#known + 1] = name end
+                if providers.money then known[#known + 1] = "money" end
+                for _, name in ipairs({ "distance", "limit", "sort" }) do known[#known + 1] = name end
+                return nil, "unknown filter '" .. key .. "' (" .. table.concat(known, ", ") .. ")"
             end
             for _, e in ipairs(list) do if test(e) then kept[#kept + 1] = e end end
             list = kept
@@ -377,20 +393,13 @@ local function listType(id, entries, opts)
     })
 end
 
+Args.ListType = listType -- an addon adds a type of its own: OGP.Args.ListType("job", function() return { { id =, name = } } end, { label = "job" })
+
 listType("rank", function()
     local out = {}
     for _, r in ipairs(OGP.Ranks.GetAll()) do out[#out + 1] = r end
     return out
 end, { label = "rank" })
-
-listType("job", function()
-    local out = {}
-    if OGP.Jobs and OGP.Jobs._list then
-        for id, def in pairs(OGP.Jobs._list) do out[#out + 1] = { id = id, name = def.name, def = def } end
-        table.sort(out, function(a, b) return a.id < b.id end)
-    end
-    return out
-end, { label = "job", value = function(e) return e.def.id and e.def or setmetatable({ id = e.id }, { __index = e.def }) end })
 
 listType("permission", function()
     local out = {}

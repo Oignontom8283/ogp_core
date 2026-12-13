@@ -5,8 +5,7 @@
 --   player.spawn        a player appears                                         player.death        a player dies (killer, weapon)
 --   combat.damage       damage that was taken (attacker, weapon, amount, type)   combat.shot         a bullet fired by a player
 --   chat.say            a chat message (team or not)                             spawn.*             what a player spawns from the menu
---   economy.money       the money of a player changes                            job.change          a player changes job
---   admin.rank          a player is given a rank
+--   admin.rank          a player is given a rank   (an addon adds its own categories: OGP RP records economy.money and job.change)
 
 local Log = OGP.Log
 
@@ -26,8 +25,6 @@ category("spawn.vehicle", "A player spawns a vehicle")
 category("spawn.weapon", "A player spawns a weapon")
 category("spawn.ragdoll", "A player spawns a ragdoll")
 category("spawn.effect", "A player spawns an effect")
-category("economy.money", "The money of a player changes")
-category("job.change", "A player changes job")
 category("admin.rank", "A player is given a rank")
 
 local function posOf(ent) return IsValid(ent) and ent.GetPos and ent:GetPos() or nil end
@@ -129,14 +126,6 @@ hook.Add("PlayerSpawnedVehicle", "OGP.Log", spawned("spawn.vehicle"))
 hook.Add("PlayerSpawnedSWEP", "OGP.Log", spawned("spawn.weapon"))
 
 -- OGP ----------------------------------------------------------------------------------------------------------------------------
-
-hook.Add("OGP.MoneyChanged", "OGP.Log", function(player, delta, balance, reason)
-    Log.Write("economy.money", { actor = player.id, data = { delta = delta, balance = balance, reason = reason } })
-end)
-
-hook.Add("OGP.JobChanged", "OGP.Log", function(player, old, id, reason)
-    Log.Write("job.change", { actor = player.id, data = { from = old, to = id, reason = reason } })
-end)
 
 hook.Add("OGP.RankChanged", "OGP.Log", function(player, rank)
     Log.Write("admin.rank", { target = player.id, data = { rank = rank or "everyone" } })

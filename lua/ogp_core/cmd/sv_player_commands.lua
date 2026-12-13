@@ -1,5 +1,5 @@
--- The commands staff use on players, one word each (/goto Bob, /slay @a[rank=!admin], /money give Bob 5k), and the few every player has
--- (/who, /pay, /job). The same command works in the console as ogp_goto. Targets are written with the selectors of cmd/sv_args.lua.
+-- The commands staff use on players, one word each (/goto Bob, /slay @a[rank=!admin]), and the few every player has
+-- (/who...). The same command works in the console as ogp_goto. Targets are written with the selectors of cmd/sv_args.lua.
 -- What changes a player tells the staff (who did what to whom) unless the command is run with -s.
 
 local Commands = OGP.Commands
@@ -84,77 +84,6 @@ end
 toggler("god", "God mode: no damage", function(e, on) if on then e:GodEnable() else e:GodDisable() end end, function(e) return e:HasGodMode() end, "God mode")
 toggler("noclip", "Fly through walls", function(e, on) e:SetMoveType(on and MOVETYPE_NOCLIP or MOVETYPE_WALK) end,
     function(e) return e:GetMoveType() == MOVETYPE_NOCLIP end, "Noclip")
-
--- Money ----------------------------------------------------------------------------------------------------------------------------
-
-Commands.Register("ogp_money", {
-    help = "The money of players", permission = nil,
-    subcommands = {
-        balance = { help = "How much a player has", args = { { "who", "player", optional = true, immunity = false } },
-            run = function(ctx, a)
-                local p = a.who or (ctx.ply and OGP.Players.GetByEntity(ctx.ply))
-                if not p then ctx.Reply("Name a player.") return end
-                if p:GetEntity() ~= ctx.ply and ctx.ply and not Permissions.Has(ctx.ply, "ogp_core.economy") then
-                    ctx.Reply("You need the permission ogp_core.economy to see the money of others.")
-                    return
-                end
-                ctx.Reply("%s has %s.", p:GetName(), OGP.Money.Format(p.money.Get()))
-            end },
-        give = { help = "Give money out of nothing", permission = "ogp_core.economy", flags = { s = true },
-            args = { { "who", "players" }, { "amount", "amount", positive = true } },
-            run = function(ctx, a)
-                each(ctx, a, "gave " .. OGP.Money.Format(a.amount:Value()) .. " to", function(p) p.money.Add(a.amount:Value(), "given by " .. name(ctx)) end)
-            end },
-        take = { help = "Take money away", permission = "ogp_core.economy", flags = { s = true },
-            args = { { "who", "players" }, { "amount", "amount", positive = true } },
-            run = function(ctx, a)
-                each(ctx, a, "took " .. OGP.Money.Format(a.amount:Value()) .. " from", function(p)
-                    local ok, why = p.money.Take(a.amount:Value(), "taken by " .. name(ctx))
-                    if not ok then ctx.Reply("%s: %s", p:GetName(), tostring(why)) end
-                end)
-            end },
-        set = { help = "Set the money of players (+500 and -500 add and remove)", permission = "ogp_core.economy", flags = { s = true },
-            args = { { "who", "players" }, { "amount", "amount" } },
-            run = function(ctx, a)
-                each(ctx, a, "set the money of", function(p) p.money.Set(math.max(0, a.amount:Apply(p.money.Get())), "set by " .. name(ctx)) end,
-                    "(" .. tostring(a.amount) .. ")")
-            end },
-    },
-})
-
-Commands.Register("ogp_pay", {
-    help = "Give some of your money to another player", cooldown = 2,
-    args = { { "who", "player", immunity = false, self = false }, { "amount", "amount", positive = true, relative = false } },
-    run = function(ctx, a)
-        if not ctx.ply then ctx.Reply("Only a player has a wallet.") return end
-        local me = OGP.Players.GetByEntity(ctx.ply)
-        local ok, why = OGP.Money.Transfer(me, a.who, a.amount:Value(), "payment")
-        if not ok then ctx.Reply("%s", tostring(why)) return end
-        ctx.Reply("You paid %s to %s.", OGP.Money.Format(a.amount:Value()), a.who:GetName())
-        a.who:Notify(ctx.ply:Nick() .. " paid you " .. OGP.Money.Format(a.amount:Value()) .. ".")
-    end })
-
--- Jobs ------------------------------------------------------------------------------------------------------------------------------
-
-Commands.Register("ogp_job", {
-    help = "Become a job, or see yours", cooldown = 2,
-    args = { { "job", "job", optional = true } },
-    run = function(ctx, a)
-        if not ctx.ply then ctx.Reply("Only a player has a job.") return end
-        local me = OGP.Players.GetByEntity(ctx.ply)
-        if not a.job then ctx.Reply("Your job: %s.", tostring(me.job.Get() or "none")) return end
-        local ok, why = me.job.Become(a.job.id)
-        ctx.Reply(ok and "You are now a %s." or "You cannot: %s", ok and (a.job.name or a.job.id) or tostring(why))
-    end })
-
-define("setjob", { help = "Put players in a job, whatever the rules", permission = "ogp_core.jobs.assign",
-    args = { { "who", "players" }, { "job", "job" } },
-    run = function(ctx, a)
-        each(ctx, a, "put into " .. (a.job.name or a.job.id), function(p)
-            local ok, why = p.job.Set(a.job.id, "set by " .. name(ctx))
-            if not ok then ctx.Reply("%s: %s", p:GetName(), tostring(why)) end
-        end)
-    end })
 
 -- Everybody ----------------------------------------------------------------------------------------------------------------------
 
