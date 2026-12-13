@@ -258,7 +258,7 @@ return function(T, Mock, root)
 
     T.test("ogp_logs lists, switches and searches", function()
         local world, server, env, Log = setup()
-        T.truthy(server.commands.ogp_logs)
+        T.truthy(server.commands["!logs"])
         Log.Category("demo.tick", { description = "A tick" })
         server:Dispatch("ogp_logs", "categories")
         T.contains(server:Text(), "demo.tick")

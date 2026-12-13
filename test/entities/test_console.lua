@@ -12,26 +12,26 @@ return function(T, Mock, root)
     T.test("the world-interaction commands are console commands, for those who have the permission", function()
         local world, server = setup()
         for _, name in ipairs({ "ogp_entity", "ogp_prop", "ogp_npc", "ogp_world", "ogp_player" }) do
-            T.truthy(server.commands[name], name)
+            T.truthy(server.commands["!" .. string.sub(name, 5)], name)
             T.falsy(server.env.OGP.Commands.IsSuspended(name), name)
         end
-        server:Command("ogp_help")
+        server:Command("!help")
         for _, name in ipairs({ "ogp_entity", "ogp_prop", "ogp_npc", "ogp_world", "ogp_player" }) do
-            T.contains(server:Text(), name, name .. " is listed for the console")
+            T.contains(server:Text(), "!" .. string.sub(name, 5), name .. " is listed for the console")
         end
         local alice = world:NewClient("alice")
         alice:Boot()
-        alice:Command("ogp_help")
-        T.falsy(string.find(alice:Text(), "ogp_prop", 1, true), "a player without the permission does not see it")
+        alice:Command("!help")
+        T.falsy(string.find(alice:Text(), "!prop", 1, true), "a player without the permission does not see it")
         alice:ClearOutput()
-        alice:Command("ogp_prop", "list")
+        alice:Command("!prop", "list")
         T.contains(alice:Text(), "You need the permission ogp_core.world.")
     end)
 
     T.test("the commands that stay available", function()
         local _, server = setup()
         for _, name in ipairs({ "ogp_help", "ogp_me", "ogp_perf" }) do
-            T.truthy(server.commands[name], name)
+            T.truthy(server.commands["!" .. string.sub(name, 5)], name)
             T.falsy(server.env.OGP.Commands.IsSuspended(name), name)
         end
     end)
