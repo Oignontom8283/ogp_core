@@ -28,6 +28,11 @@ Commands.Register("ogp_addons", {
     run = function(ctx)
         for _, a in ipairs(OGP.Addon.List()) do
             ctx.Reply("  %-18s %s%s", a.id, a.version or "?", a.name ~= a.id and ("  " .. a.name) or "")
+            for _, m in ipairs(OGP.Modules.List()) do
+                if m.addon == a.id then
+                    ctx.Reply("      %-14s %s%s", m.id, m.loaded and "on" or "off", m.restart and (" (" .. (m.setting and "on" or "off") .. " after a restart)") or "")
+                end
+            end
         end
     end,
 })
