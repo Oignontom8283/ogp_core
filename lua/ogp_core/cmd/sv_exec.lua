@@ -1,11 +1,11 @@
 -- What happens between "someone typed a command" and "the command runs": the chat, the permission, the parser, the confirmation,
 -- the cooldown, the logs. Every command of OGP goes through here, from the console and from the chat alike.
 --
---   Console      ogp_ban Bob 7d cheating            (a player's console, or the server's)
+--   Console      !ban Bob 7d cheating               (a player's console, or the server's)
 --   Chat         /ban Bob 7d cheating               (the same command; the prefix is the setting chat_prefix of ogp_core)
 --
 -- Replies go where the command was typed. The server console always may; a player needs the permission of the command (a command
--- without one is for everyone). A command that asks for a confirmation answers with a code to repeat: ogp_confirm 4821.
+-- without one is for everyone). A command that asks for a confirmation answers with a code to repeat: !confirm 4821.
 
 local Commands = OGP.Commands
 local Args = OGP.Args
@@ -51,13 +51,13 @@ function Exec.AskConfirm(ctx, text, go)
     local seconds = Config.confirm_seconds
     pending[actorKey(ctx)] = { code = code, go = go, expires = (SysTime and SysTime() or os.clock()) + seconds, text = text }
     ctx.Reply("%s", text)
-    ctx.Reply("To confirm, type: %s %s   (valid %d seconds; ogp_cancel to cancel)", ctx.via == "chat" and (Config.chat_prefix .. "confirm") or "ogp_confirm", code, seconds)
+    ctx.Reply("To confirm, type: %s %s   (valid %d seconds; %s to cancel)", Commands.ShownName("confirm", ctx.via), code, seconds, Commands.ShownName("cancel", ctx.via))
     return code
 end
 
 local function now() return SysTime and SysTime() or os.clock() end
 
-Commands.Register("ogp_confirm", {
+Commands.Register("confirm", {
     help = "Confirm a dangerous command with the code you were given",
     args = { { "code", "word" } },
     quiet = true,
@@ -75,7 +75,7 @@ Commands.Register("ogp_confirm", {
     end,
 })
 
-Commands.Register("ogp_cancel", {
+Commands.Register("cancel", {
     help = "Cancel the command waiting for a confirmation",
     quiet = true,
     run = function(ctx)
@@ -181,7 +181,7 @@ end
 
 -- The chat ---------------------------------------------------------------------------------------------------------------------
 
--- "/ban Bob 7d" -> runs ogp_ban (or an alias). Returns true when the message was a command of OGP.
+-- "/ban Bob 7d" -> runs the command ban (or an alias). Returns true when the message was a command of OGP.
 function Exec.Chat(ply, text)
     local prefix = Config.chat_prefix
     if string.sub(text, 1, #prefix) ~= prefix then return false end
@@ -196,7 +196,7 @@ function Exec.Chat(ply, text)
     return true
 end
 
--- Runs a line as a command for a player, as an interface does ("ban Bob 7d rude", "/ban Bob 7d", "ogp_ban Bob 7d"): the same permission,
+-- Runs a line as a command for a player, as an interface does ("ban Bob 7d rude", "/ban Bob 7d", "!ban Bob 7d"): the same permission,
 -- immunity, confirmation and log as the chat. Each line of the answer goes to sink(line). Returns false and why when it is not a command.
 function Exec.RunLine(ply, line, sink, via)
     local words = Args.Split(tostring(line or ""))
@@ -204,6 +204,7 @@ function Exec.RunLine(ply, line, sink, via)
     if not first then return false, "empty command" end
     local prefix = Config.chat_prefix
     if string.sub(first, 1, #prefix) == prefix then first = string.sub(first, #prefix + 1) end
+    if string.sub(first, 1, 1) == "!" then first = string.sub(first, 2) end
     local def = Commands._defs[first] or Commands._defs["ogp_" .. first] or Commands._defs[Commands._alias[first] or ""]
     if not def or def.suspended then return false, "no command '" .. first .. "'" end
     table.remove(words, 1)
