@@ -14,20 +14,14 @@ return function(T, Mock, root)
         T.falsy(select(2, setup(false)).env.OGP.DarkRP.IsRunning())
     end)
 
-    T.test("a DarkRP that an addon stands in for is not DarkRP: jobs and money stay OGP's", function()
-        local _, server, client = setup(true)
+    T.test("a DarkRP that an addon stands in for is not DarkRP", function()
+        local _, server = setup(true)
         local OGP = server.env.OGP
         T.truthy(OGP.DarkRP.IsRunning())
         OGP.DarkRP.SetEmulator("ogp_draco")
         T.eq(OGP.DarkRP.GetEmulator(), "ogp_draco")
         T.falsy(OGP.DarkRP.IsRunning())
-        T.truthy(OGP.Jobs.IsEnabled())
-        T.eq(OGP.Money.GetProvider(), "builtin")
         T.falsy(pcall(OGP.DarkRP.SetEmulator, ""))
-        -- the money an emulation reports back is OGP's own: it is not counted a second time
-        local before = #OGP.Money.GetJournal()
-        server.env.hook.Run("DarkRPVarChanged", client.localPlayer, "money", 0, 50)
-        T.eq(#OGP.Money.GetJournal(), before)
     end)
 
     T.test("a notice goes through DarkRP's notifications, with the kind and the duration", function()

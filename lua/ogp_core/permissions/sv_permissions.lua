@@ -84,8 +84,6 @@ Permissions.Register("ogp_core.database", { description = "See the database and 
 Permissions.Register("ogp_core.logs", { description = "Search the logs and choose what is recorded (ogp_logs)" })
 Permissions.Register("ogp_core.world", { description = "Manage props, NPCs, entities and the world from the commands (ogp_world, ogp_prop...)" })
 Permissions.Register("ogp_core.players", { description = "Act on players: heal, move, freeze, give weapons (ogp_player, /goto, /bring...)" })
-Permissions.Register("ogp_core.economy", { description = "Give, take and set the money of players (/money)" })
-Permissions.Register("ogp_core.jobs.assign", { description = "Put a player in a job (/setjob)" })
 Permissions.Register("ogp_core.rules", { description = "Change the rules of the game: NPC thinking, god mode, noclip... (/rule)" })
 Permissions.Register("ogp_core.announce", { description = "Make an announcement to everybody (/announce)" })
 

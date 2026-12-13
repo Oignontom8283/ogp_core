@@ -4,7 +4,7 @@ return function(T, Mock, root)
         local server = world:NewServer()
         server:Load()
 
-        local modules = { "log", "net", "files", "objects", "addon", "commands", "keys", "players", "permissions", "actions", "entities", "props", "npcs", "world", "darkrp", "money", "config", "perf" }
+        local modules = { "log", "net", "files", "objects", "addon", "commands", "keys", "players", "permissions", "actions", "entities", "props", "npcs", "world", "darkrp", "config", "perf" }
         local sent = 0
         for _, module in ipairs(modules) do
             T.truthy(server.sentToClient["ogp_core/" .. module .. "/module.lua"], module .. "/module.lua")
@@ -39,7 +39,7 @@ return function(T, Mock, root)
         local world = Mock.NewWorld(root)
         local server = world:NewServer()
         local seen
-        server.env.hook.Add("OGP.CoreLoaded", "test", function() seen = server.env.OGP.Jobs ~= nil and server.env.OGP.CoreLoaded end)
+        server.env.hook.Add("OGP.CoreLoaded", "test", function() seen = server.env.OGP.Permissions ~= nil and server.env.OGP.CoreLoaded end)
         server:Boot()
         T.eq(seen, true)
     end)
