@@ -50,6 +50,7 @@ local suites = {
     "config/test_config",
     "config/test_config_header",
     "config/test_config_fuzz",
+    "modules/test_modules",
     "perf/test_perf",
     "perf/test_profiler",
 }

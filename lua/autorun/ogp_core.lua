@@ -8,7 +8,7 @@
 if SERVER then AddCSLuaFile() end
 
 OGP = OGP or {}
-OGP.Version = "0.23.0"
+OGP.Version = "0.24.0"
 
 local FOLDER = "ogp_core/"
 
@@ -22,6 +22,7 @@ local MODULES = {
     "commands",
     "keys",
     "config",
+    "modules",
     "db",
     "players",
     "permissions",
@@ -58,12 +59,19 @@ local function loadFile(path)
     end
 end
 
+-- A module that the server owner switched off is not run on the server (clients still receive its files: without the server's part they do nothing).
 for _, module in ipairs(MODULES) do
     local folder = FOLDER .. module .. "/"
     if SERVER then AddCSLuaFile(folder .. "module.lua") end
+    local on = not (SERVER and OGP.Modules) or OGP.Modules.Enabled("ogp_core", module)
 
     for _, name in ipairs(include(folder .. "module.lua")) do
-        loadFile(folder .. name)
+        if on then
+            loadFile(folder .. name)
+        elseif SERVER then
+            local prefix = string.sub(string.match(name, "[^/]+$"), 1, 3)
+            if prefix ~= "sv_" then AddCSLuaFile(folder .. name) end
+        end
     end
 end
 
