@@ -45,9 +45,11 @@ local suites = {
     "loadout/test_loadout",
     "jobs/test_jobs",
     "config/test_toml",
+    "config/test_toml_fuzz",
     "config/test_fields",
     "config/test_config",
     "config/test_config_header",
+    "config/test_config_fuzz",
     "perf/test_perf",
     "perf/test_profiler",
 }

@@ -65,7 +65,7 @@ sales = 5
         local doc = Toml.Parse("\239\187\191[a]\r\nx = 1\r\n")
         T.eq(#doc.errors, 0)
         T.eq(Toml.Find(doc, "a", "x").value, 1)
-        T.eq(Toml.Render(doc), "[a]\r\nx = 1\r\n")
+        T.eq(Toml.Render(doc), "\239\187\191[a]\r\nx = 1\r\n")
     end)
 
     T.test("mistakes are reported with the line number, and the other lines are still read", function()
